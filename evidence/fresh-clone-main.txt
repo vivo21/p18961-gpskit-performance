@@ -1,13 +1,13 @@
 # label: fresh-clone-main
-# commit: 81b2a05e6dc2685682941c7c509a10312ce529cd
+# commit: ddcaae4a4a52284484d6f85956e324958a3a00a6
 # cmd: python verifier/run_verifier.py
 # scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_base
-# exit: 1 elapsed: 71.5s
+# exit: 1 elapsed: 48.8s
 FFFFF.FFF.FFFFFFFFF..FFFFFFF.FFF                                         [100%]
 ================================== FAILURES ===================================
 ______ test_downsampled_point_count_equals_window_minutes_plus_endpoints ______
 
-client_fixture = <starlette.testclient.TestClient object at 0x0000014865E84C20>
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
 
     def test_downsampled_point_count_equals_window_minutes_plus_endpoints(client_fixture):
         body = _track(client_fixture, True)
@@ -15,16 +15,18 @@ client_fixture = <starlette.testclient.TestClient object at 0x0000014865E84C20>
 >       assert body.get("downsampled") is True, "downsample=true 时响应应声明 downsampled=true"
 E       AssertionError: downsample=true 时响应应声明 downsampled=true
 E       assert False is True
-E        +  where False = <built-in method get of dict object at 0x00000148660661C0>('downsampled')
-E        +    where <built-in method get of dict object at 0x00000148660661C0> = {'count': 100, 'downsampled': False, 'end': '2026-03-05T08:30:00Z', 'points': [{'heading': 90.0, 'id': 1000000, 'lat':...on': 121.00599546909149, ...}, {'heading': 90.0, 'id': 1000005, 'lat': 0.0, 'lon': 121.00749433636436, ...}, ...], ...}.get
+E        +  where False = <built-in method get of dict object at 0x00000245A0851B80>('downsampled')
+E        +    where <built-in method get of dict object at 0x00000245A0851B80> = {'count': 100, 'downsampled': False, 'end': '2026-03-05T08:30:00Z', 'points': [{'heading': 90.0, 'id': 1000000, 'lat':...on': 121.00599546909149, ...}, {'heading': 90.0, 'id': 1000005, 'lat': 0.0, 'lon': 121.00749433636436, ...}, ...], ...}.get
 
 verifier\test_downsample.py:40: AssertionError
 ---------------------------- Captured stdout setup ----------------------------
-[setup] fixture db=gpskit_p18961_fix_9464 points=550 t=1.3s
+[setup] fixture db=gpskit_p18961_fix_13608 points=550 t=1.2s
 [setup] reuse scale db=127.0.0.1:5433/gpskit_p18961_scale_base
+[setup] uvicorn fixture -> http://127.0.0.1:59545 (pid 8396)
+[setup] uvicorn scale -> http://127.0.0.1:59550 (pid 18576)
 ______________ test_downsampled_mileage_error_within_two_percent ______________
 
-client_fixture = <starlette.testclient.TestClient object at 0x0000014865EA6710>
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
 
     def test_downsampled_mileage_error_within_two_percent(client_fixture):
         body = _track(client_fixture, True)
@@ -41,7 +43,7 @@ E       assert 0.5450896441002335 <= 0.02
 verifier\test_downsample.py:56: AssertionError
 _____________________ test_downsampled_keeps_stop_points ______________________
 
-client_fixture = <starlette.testclient.TestClient object at 0x000001486606E490>
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
 
     def test_downsampled_keeps_stop_points(client_fixture):
         body = _track(client_fixture, True)
@@ -56,7 +58,7 @@ E        +  where 100 = len([{'heading': 90.0, 'id': 1000000, 'lat': 0.0, 'lon':
 verifier\test_downsample.py:62: AssertionError
 _________________ test_downsampled_keeps_highest_speed_point __________________
 
-client_fixture = <starlette.testclient.TestClient object at 0x0000014865EBD0F0>
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
 
     def test_downsampled_keeps_highest_speed_point(client_fixture):
         body = _track(client_fixture, True)
@@ -71,7 +73,7 @@ E        +  where 100 = len([{'heading': 90.0, 'id': 1000000, 'lat': 0.0, 'lon':
 verifier\test_downsample.py:74: AssertionError
 ______________ test_downsample_can_be_disabled_to_get_raw_points ______________
 
-client_fixture = <starlette.testclient.TestClient object at 0x0000014865FC7820>
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
 
     def test_downsample_can_be_disabled_to_get_raw_points(client_fixture):
         downsampled = _track(client_fixture, True)
@@ -85,124 +87,117 @@ E        +  where 100 = len([{'heading': 90.0, 'id': 1000000, 'lat': 0.0, 'lon':
 verifier\test_downsample.py:86: AssertionError
 _____________________ test_export_memory_peak_is_bounded ______________________
 
-client_scale = <starlette.testclient.TestClient object at 0x0000014865EB4E20>
+inproc_scale_app = <fastapi.applications.FastAPI object at 0x00000245A28523C0>
 
-    def test_export_memory_peak_is_bounded(client_scale):
-        # 预热：初始化引擎/连接池，避免把首次连接开销计入峰值
-        with client_scale.stream(
-            "GET",
-            _url(),
-            params={"start": START, "end": "2026-01-01T00:10:00Z"},
-            headers=auth_headers(ADMIN_KEY),
-        ) as warm:
-            assert warm.status_code == 200, warm.read().decode("utf-8", "replace")[:200]
-            for _ in warm.iter_lines():
-                pass
+    def test_export_memory_peak_is_bounded(inproc_scale_app):
+        from fastapi.testclient import TestClient
     
-        tracemalloc.start()
-        lines = 0
-        try:
-            with client_scale.stream(
+        with TestClient(inproc_scale_app) as client:
+            # 预热：初始化引擎/连接池，避免把首次连接开销计入峰值
+            with client.stream(
                 "GET",
                 _url(),
-                params={"start": START, "end": END_100K},
+                params={"start": START, "end": "2026-01-01T00:10:00Z"},
                 headers=auth_headers(ADMIN_KEY),
-            ) as response:
-                assert response.status_code == 200, response.read().decode("utf-8", "replace")[:300]
-                for chunk in response.iter_raw():
-                    lines += chunk.count(b"\n")
-            _current, peak = tracemalloc.get_traced_memory()
-        finally:
-            tracemalloc.stop()
+            ) as warm:
+                assert warm.status_code == 200, warm.read().decode("utf-8", "replace")[:200]
+                for _ in warm.iter_lines():
+                    pass
+    
+            tracemalloc.start()
+            lines = 0
+            try:
+                with client.stream(
+                    "GET",
+                    _url(),
+                    params={"start": START, "end": END_100K},
+                    headers=auth_headers(ADMIN_KEY),
+                ) as response:
+                    assert response.status_code == 200, response.read().decode("utf-8", "replace")[:300]
+                    for chunk in response.iter_raw():
+                        lines += chunk.count(b"\n")
+                _current, peak = tracemalloc.get_traced_memory()
+            finally:
+                tracemalloc.stop()
         assert lines == 100_000, f"流式导出应消费 100,000 行，实际 {lines}"
         budget_mib = EXPORT_MEMORY_BUDGET_BYTES / 1024 / 1024
 >       assert peak < EXPORT_MEMORY_BUDGET_BYTES, (
             f"流式导出 10 万点的进程内存峰值 {peak / 1024 / 1024:.1f} MiB，超过 {budget_mib:.0f} MiB 预算"
             "（把全部行读进内存再序列化会触发该断言）"
         )
-E       AssertionError: 流式导出 10 万点的进程内存峰值 83.8 MiB，超过 40 MiB 预算（把全部行读进内存再序列化会触发该断言）
-E       assert 87914197 < 41943040
+E       AssertionError: 流式导出 10 万点的进程内存峰值 84.0 MiB，超过 40 MiB 预算（把全部行读进内存再序列化会触发该断言）
+E       assert 88102095 < 41943040
 
-verifier\test_export.py:76: AssertionError
+verifier\test_export.py:96: AssertionError
 _______________________ test_export_over_limit_rejected _______________________
 
-client_scale = <starlette.testclient.TestClient object at 0x0000014866045590>
+client_scale = <httpx.Client object at 0x00000245A07C5BA0>
 
     def test_export_over_limit_rejected(client_scale):
-        with client_scale.stream(
-            "GET",
-            _url(),
-            params={"start": START, "end": END_7D},
-            headers=auth_headers(ADMIN_KEY),
-        ) as response:
-            status = response.status_code
-            if status == 200:
-                response.read()
-            body_text = response.read().decode("utf-8", "replace") if status != 200 else ""
->       assert status in (413, 422), (
-            f"7 天窗口有 120,961 个点，超过 100,000 上限应被拒绝（413/422），实际 {status}"
-        )
-E       AssertionError: 7 天窗口有 120,961 个点，超过 100,000 上限应被拒绝（413/422），实际 200
-E       assert 200 in (413, 422)
+        headers = auth_headers(ADMIN_KEY)
+        # TASK §3.4：/export 的 start、end 必须同时提供，缺任一 → 422 INVALID_WINDOW。
+        for params in ({}, {"start": START}, {"end": END_100K}):
+            with client_scale.stream("GET", _url(), params=params, headers=headers) as missing:
+                status = missing.status_code
+                body_text = missing.read().decode("utf-8", "replace")
+>           assert status == 422, (
+                f"/export 缺少 start/end（params={params}）应返回 422 INVALID_WINDOW，实际 {status}: {body_text[:200]}"
+            )
+E           AssertionError: /export 缺少 start/end（params={}）应返回 422 INVALID_WINDOW，实际 200: 
+E           assert 200 == 422
 
-verifier\test_export.py:93: AssertionError
+verifier\test_export.py:109: AssertionError
 _____________________ test_vehicle_list_uses_single_query _____________________
 
-client_fixture = <starlette.testclient.TestClient object at 0x0000014866047570>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13608'
 
-    def test_vehicle_list_uses_single_query(client_fixture):
-        with count_select_statements() as statements:
-            response = client_fixture.get(
-                "/api/vehicles", params={"limit": 50}, headers=auth_headers(ADMIN_KEY)
-            )
+    def test_vehicle_list_uses_single_query(fixture_dsn):
+        with ScanMeasure(fixture_dsn) as scans:
+            with isolated_client(fixture_dsn) as client:
+                response = client.get(
+                    "/api/vehicles", params={"limit": 50}, headers=auth_headers(ADMIN_KEY)
+                )
         assert response.status_code == 200, response.text
         body = response.json()
         assert len(body["items"]) == 9, f"夹具库应有 9 辆车，实际返回 {len(body['items'])}"
->       assert len(statements) == 1, (
-            f"车辆列表应只发 1 条 SELECT，实际 {len(statements)} 条：\n" + "\n---\n".join(statements[:6])
+        assert body["total"] == 9, f"车辆总数应为 9，实际 {body['total']}"
+        trajectory_scans = scans.total(trajectory_relations(fixture_dsn))
+>       assert trajectory_scans == 0, (
+            f"车辆列表不应扫描 trajectory_points（实际扫描 {trajectory_scans} 次）；"
+            "应直接关联 vehicle_latest_positions"
         )
-E       AssertionError: 车辆列表应只发 1 条 SELECT，实际 11 条：
-E         SELECT count(*) FROM vehicles WHERE (%(fleet)s = '*' OR fleet = %(fleet)s)
-E         ---
-E         SELECT id, plate_no, driver_name, fleet, model, created_at FROM vehicles WHERE (%(fleet)s = '*' OR fleet = %(fleet)s) ORDER BY id LIMIT %(limit)s OFFSET %(offset)s
-E         ---
-E         SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = %(vid)s ORDER BY ts DESC, id DESC LIMIT 1
-E         ---
-E         SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = %(vid)s ORDER BY ts DESC, id DESC LIMIT 1
-E         ---
-E         SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = %(vid)s ORDER BY ts DESC, id DESC LIMIT 1
-E         ---
-E         SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = %(vid)s ORDER BY ts DESC, id DESC LIMIT 1
-E       assert 11 == 1
-E        +  where 11 = len(["SELECT count(*) FROM vehicles WHERE (%(fleet)s = '*' OR fleet = %(fleet)s)", "SELECT id, plate_no, driver_name, flee...eed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = %(vid)s ORDER BY ts DESC, id DESC LIMIT 1', ...])
+E       AssertionError: 车辆列表不应扫描 trajectory_points（实际扫描 9 次）；应直接关联 vehicle_latest_positions
+E       assert 9 == 0
 
-verifier\test_latest.py:23: AssertionError
+verifier\test_latest.py:32: AssertionError
 ________________ test_vehicle_list_has_no_n_plus_one_at_scale _________________
 
-client_scale = <starlette.testclient.TestClient object at 0x0000014866044270>
+scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_base'
 
-    def test_vehicle_list_has_no_n_plus_one_at_scale(client_scale):
-        started = time.perf_counter()
-        with count_select_statements() as statements:
-            response = client_scale.get(
-                "/api/vehicles", params={"limit": 200, "offset": 0}, headers=auth_headers(ADMIN_KEY)
-            )
-        elapsed = time.perf_counter() - started
+    def test_vehicle_list_has_no_n_plus_one_at_scale(scale_dsn):
+        with ScanMeasure(scale_dsn) as scans:
+            with isolated_client(scale_dsn) as client:
+                started = time.perf_counter()
+                response = client.get(
+                    "/api/vehicles", params={"limit": 200, "offset": 0}, headers=auth_headers(ADMIN_KEY)
+                )
+                elapsed = time.perf_counter() - started
         assert response.status_code == 200, response.text
         body = response.json()
         assert len(body["items"]) == 200, f"limit=200 应返回 200 辆车，实际 {len(body['items'])}"
         assert body["total"] == 2000, f"车辆总数应为 2000，实际 {body['total']}"
->       assert len(statements) == 1, (
-            f"200 辆车的列表应只有 1 条 SELECT（无 N+1），实际 {len(statements)} 条"
+        trajectory_scans = scans.total(trajectory_relations(scale_dsn))
+>       assert trajectory_scans == 0, (
+            f"车辆列表不应扫描 trajectory_points（实际扫描 {trajectory_scans} 次）；"
+            "应直接关联 vehicle_latest_positions"
         )
-E       AssertionError: 200 辆车的列表应只有 1 条 SELECT（无 N+1），实际 202 条
-E       assert 202 == 1
-E        +  where 202 = len(["SELECT count(*) FROM vehicles WHERE (%(fleet)s = '*' OR fleet = %(fleet)s)", "SELECT id, plate_no, driver_name, flee...eed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = %(vid)s ORDER BY ts DESC, id DESC LIMIT 1', ...])
+E       AssertionError: 车辆列表不应扫描 trajectory_points（实际扫描 220 次）；应直接关联 vehicle_latest_positions
+E       assert 220 == 0
 
-verifier\test_latest.py:69: AssertionError
+verifier\test_latest.py:124: AssertionError
 _______________ test_vehicle_without_recent_position_is_offline _______________
 
-client_fixture = <starlette.testclient.TestClient object at 0x0000014866046030>
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
 
     def test_vehicle_without_recent_position_is_offline(client_fixture):
         old = client_fixture.get("/api/vehicles/6", headers=auth_headers(ADMIN_KEY))
@@ -211,7 +206,7 @@ client_fixture = <starlette.testclient.TestClient object at 0x0000014866046030>
 E       AssertionError: 最后位置在 2025-12-01 的车辆应显示离线
 E       assert True is False
 
-verifier\test_latest.py:81: AssertionError
+verifier\test_latest.py:141: AssertionError
 ______________ test_monthly_partitions_or_brin_equivalent_exist _______________
 
 scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_base'
@@ -223,9 +218,10 @@ scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ba
         if info["partitioned"]:
             assert "RANGE" in (info["partkey"] or "").upper(), f"分区键不是 RANGE: {info['partkey']}"
             assert "ts" in (info["partkey"] or ""), f"分区键必须包含 ts: {info['partkey']}"
-            assert info["children"], "trajectory_points 是分区表但没有子分区"
+            leaves = info["leaves"]
+            assert leaves, "trajectory_points 是分区表但没有叶子分区"
             by_month: dict[tuple[int, int], str] = {}
-            for child in info["children"]:
+            for child in leaves:
                 parsed = parse_bound(child["bound"])
                 assert parsed is not None, f"分区 {child['name']} 边界无法解析: {child['bound']}"
                 lower, upper = parsed
@@ -249,7 +245,7 @@ scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ba
 E           AssertionError: 单表实现必须在 ts 上建立有效 BRIN 索引（否则视为既未分区也未做等效月裁剪）
 E           assert []
 
-verifier\test_pg_partitions.py:60: AssertionError
+verifier\test_pg_partitions.py:73: AssertionError
 _______________ test_time_window_query_prunes_to_matching_month _______________
 
 scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_base'
@@ -265,26 +261,29 @@ scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ba
 E       AssertionError: 只查 2026-03-15 一天却读取 322424 个共享页（阈值 4000），没有做到按月裁剪
 E       assert 322424 < 4000
 
-verifier\test_pg_partitions.py:77: AssertionError
+verifier\test_pg_partitions.py:83: AssertionError
 ___________________ test_vehicle_time_composite_index_used ____________________
 
 scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_base'
 
     def test_vehicle_time_composite_index_used(scale_dsn):
+        info = partition_info(scale_dsn)
         defs = get_index_defs(scale_dsn)
-        parent_composite = [
-            d
-            for d in defs
-            if d["table"] == "trajectory_points"
-            and d["valid"]
-            and d["method"] == "btree"
-            and re.search(r"\(vehicle_id,\s*ts", d["definition"])
-        ]
->       assert parent_composite, "trajectory_points 上没有 (vehicle_id, ts[, id]) 复合索引"
-E       AssertionError: trajectory_points 上没有 (vehicle_id, ts[, id]) 复合索引
-E       assert []
+        composite = [d for d in defs if is_vehicle_time_composite(d)]
+        if info.get("partitioned"):
+            leaves = [c["name"] for c in info["leaves"]]
+            parent_composite = [d for d in composite if d["table"] == "trajectory_points"]
+            missing = [leaf for leaf in leaves if not any(d["table"] == leaf for d in composite)]
+            assert parent_composite or (leaves and not missing), (
+                "月分区表缺少 (vehicle_id, ts[, id]) 复合索引：既没有父表上的分区复合索引，"
+                f"也没有覆盖全部叶子分区；缺少复合索引的叶子分区={missing[:10]}"
+            )
+        else:
+>           assert composite, "trajectory_points 上没有 (vehicle_id, ts[, id]) 复合索引"
+E           AssertionError: trajectory_points 上没有 (vehicle_id, ts[, id]) 复合索引
+E           assert []
 
-verifier\test_pg_partitions.py:120: AssertionError
+verifier\test_pg_partitions.py:132: AssertionError
 ____________ test_large_table_narrow_query_has_no_full_table_scan _____________
 
 scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_base'
@@ -292,20 +291,21 @@ scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ba
     def test_large_table_narrow_query_has_no_full_table_scan(scale_dsn):
         explain = explain_json(scale_dsn, NARROW_QUERY)
         nodes = plan_nodes(explain)
+        relations = trajectory_relations(scale_dsn)
         seq_scans = [
             n
             for n in nodes
-            if n.get("Node Type") == "Seq Scan" and str(n.get("Relation Name", "")).startswith("trajectory_points")
+            if n.get("Node Type") == "Seq Scan" and n.get("Relation Name") in relations
         ]
 >       assert not seq_scans, f"窄时间窗查询出现全表顺序扫描: {[n.get('Relation Name') for n in seq_scans]}"
 E       AssertionError: 窄时间窗查询出现全表顺序扫描: ['trajectory_points']
-E       assert not [{'Actual Loops': 3, 'Actual Rows': 5760, 'Actual Startup Time': 0.357, 'Actual Total Time': 953.206, ...}]
+E       assert not [{'Actual Loops': 3, 'Actual Rows': 5760, 'Actual Startup Time': 0.362, 'Actual Total Time': 941.039, ...}]
 
-verifier\test_pg_partitions.py:144: AssertionError
+verifier\test_pg_partitions.py:154: AssertionError
 _______________________ test_cross_month_query_complete _______________________
 
-client_fixture = <starlette.testclient.TestClient object at 0x0000014866046CF0>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_9464'
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13608'
 
     def test_cross_month_query_complete(client_fixture, fixture_dsn):
         import psycopg
@@ -338,7 +338,7 @@ E
 E         Right contains 51 more items, first extra item: 8000100
 E         Use -v to get more diff
 
-verifier\test_pg_partitions.py:175: AssertionError
+verifier\test_pg_partitions.py:185: AssertionError
 _______________ test_partition_maintenance_script_is_idempotent _______________
 
 scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_base'
@@ -350,12 +350,12 @@ scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ba
 E       AssertionError: 第一次执行分区维护失败：{"error": {"code": "NOT_IMPLEMENTED", "message": "月份分区维护尚未实现"}}
 E          
 E       assert 1 == 0
-E        +  where 1 = CompletedProcess(args=['D:\\ClawHunt\\.workbuddy\\clawhunt-workbench\\tasks\\p18961\\_gps_venv\\Scripts\\python.exe', ...-end', '2026-09'], returncode=1, stdout='{"error": {"code": "NOT_IMPLEMENTED", "message": "月份分区维护尚未实现"}}\n', stderr='').returncode
+E        +  where 1 = CompletedProcess(args=['<task>', ...-end', '2026-09'], returncode=1, stdout='{"error": {"code": "NOT_IMPLEMENTED", "message": "月份分区维护尚未实现"}}\n', stderr='').returncode
 
-verifier\test_pg_partitions.py:184: AssertionError
+verifier\test_pg_partitions.py:194: AssertionError
 ________________________ test_auth_and_fleet_isolation ________________________
 
-client_fixture = <starlette.testclient.TestClient object at 0x0000014866045BF0>
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
 
     def test_auth_and_fleet_isolation(client_fixture):
         _assert_error(
@@ -391,22 +391,21 @@ E        +  where 200 = <Response [200 OK]>.status_code
 verifier\test_regression.py:22: AssertionError
 ___________________ test_daily_distance_matches_raw_detail ____________________
 
-client_fixture = <starlette.testclient.TestClient object at 0x00000148660478A0>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_9464'
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13608'
 
     def test_daily_distance_matches_raw_detail(client_fixture, fixture_dsn):
 >       days = _prepare(client_fixture, 2)
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-verifier\test_summary.py:64: 
+verifier\test_summary.py:93: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-verifier\test_summary.py:47: in _prepare
+verifier\test_summary.py:76: in _prepare
     _recompute(client, vehicle_id, DATES[0], DATES[-1])
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-client = <starlette.testclient.TestClient object at 0x00000148660478A0>
-vehicle_id = 2, start = datetime.date(2026, 3, 5)
-end = datetime.date(2026, 3, 7)
+client = <httpx.Client object at 0x00000245A05C5310>, vehicle_id = 2
+start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
 
     def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
         response = client.post(
@@ -419,25 +418,24 @@ E       AssertionError: 重算失败 501: {"error":{"code":"NOT_IMPLEMENTED","me
 E       assert 501 == 200
 E        +  where 501 = <Response [501 Not Implemented]>.status_code
 
-verifier\test_summary.py:32: AssertionError
+verifier\test_summary.py:61: AssertionError
 _______________________ test_daily_stop_seconds_correct _______________________
 
-client_fixture = <starlette.testclient.TestClient object at 0x00000148660479B0>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_9464'
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13608'
 
     def test_daily_stop_seconds_correct(client_fixture, fixture_dsn):
 >       days = _prepare(client_fixture, 2)
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-verifier\test_summary.py:74: 
+verifier\test_summary.py:103: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-verifier\test_summary.py:47: in _prepare
+verifier\test_summary.py:76: in _prepare
     _recompute(client, vehicle_id, DATES[0], DATES[-1])
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-client = <starlette.testclient.TestClient object at 0x00000148660479B0>
-vehicle_id = 2, start = datetime.date(2026, 3, 5)
-end = datetime.date(2026, 3, 7)
+client = <httpx.Client object at 0x00000245A05C5310>, vehicle_id = 2
+start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
 
     def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
         response = client.post(
@@ -450,25 +448,24 @@ E       AssertionError: 重算失败 501: {"error":{"code":"NOT_IMPLEMENTED","me
 E       assert 501 == 200
 E        +  where 501 = <Response [501 Not Implemented]>.status_code
 
-verifier\test_summary.py:32: AssertionError
+verifier\test_summary.py:61: AssertionError
 _____________________ test_daily_overspeed_episode_count ______________________
 
-client_fixture = <starlette.testclient.TestClient object at 0x0000014866047CE0>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_9464'
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13608'
 
     def test_daily_overspeed_episode_count(client_fixture, fixture_dsn):
 >       days = _prepare(client_fixture, 2)
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-verifier\test_summary.py:85: 
+verifier\test_summary.py:114: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-verifier\test_summary.py:47: in _prepare
+verifier\test_summary.py:76: in _prepare
     _recompute(client, vehicle_id, DATES[0], DATES[-1])
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-client = <starlette.testclient.TestClient object at 0x0000014866047CE0>
-vehicle_id = 2, start = datetime.date(2026, 3, 5)
-end = datetime.date(2026, 3, 7)
+client = <httpx.Client object at 0x00000245A05C5310>, vehicle_id = 2
+start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
 
     def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
         response = client.post(
@@ -481,25 +478,24 @@ E       AssertionError: 重算失败 501: {"error":{"code":"NOT_IMPLEMENTED","me
 E       assert 501 == 200
 E        +  where 501 = <Response [501 Not Implemented]>.status_code
 
-verifier\test_summary.py:32: AssertionError
+verifier\test_summary.py:61: AssertionError
 _______________________ test_cross_midnight_attribution _______________________
 
-client_fixture = <starlette.testclient.TestClient object at 0x0000014866047DF0>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_9464'
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13608'
 
     def test_cross_midnight_attribution(client_fixture, fixture_dsn):
 >       days = _prepare(client_fixture, 2)
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-verifier\test_summary.py:95: 
+verifier\test_summary.py:124: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-verifier\test_summary.py:47: in _prepare
+verifier\test_summary.py:76: in _prepare
     _recompute(client, vehicle_id, DATES[0], DATES[-1])
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-client = <starlette.testclient.TestClient object at 0x0000014866047DF0>
-vehicle_id = 2, start = datetime.date(2026, 3, 5)
-end = datetime.date(2026, 3, 7)
+client = <httpx.Client object at 0x00000245A05C5310>, vehicle_id = 2
+start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
 
     def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
         response = client.post(
@@ -512,21 +508,20 @@ E       AssertionError: 重算失败 501: {"error":{"code":"NOT_IMPLEMENTED","me
 E       assert 501 == 200
 E        +  where 501 = <Response [501 Not Implemented]>.status_code
 
-verifier\test_summary.py:32: AssertionError
+verifier\test_summary.py:61: AssertionError
 __________________ test_incremental_recompute_is_idempotent ___________________
 
-client_fixture = <starlette.testclient.TestClient object at 0x0000014866046360>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_9464'
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13608'
 
     def test_incremental_recompute_is_idempotent(client_fixture, fixture_dsn):
 >       _recompute(client_fixture, 9, date(2026, 3, 5), date(2026, 3, 7))
 
-verifier\test_summary.py:113: 
+verifier\test_summary.py:142: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-client = <starlette.testclient.TestClient object at 0x0000014866046360>
-vehicle_id = 9, start = datetime.date(2026, 3, 5)
-end = datetime.date(2026, 3, 7)
+client = <httpx.Client object at 0x00000245A05C5310>, vehicle_id = 9
+start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
 
     def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
         response = client.post(
@@ -539,21 +534,20 @@ E       AssertionError: 重算失败 501: {"error":{"code":"NOT_IMPLEMENTED","me
 E       assert 501 == 200
 E        +  where 501 = <Response [501 Not Implemented]>.status_code
 
-verifier\test_summary.py:32: AssertionError
+verifier\test_summary.py:61: AssertionError
 _________________ test_full_recompute_reconciles_with_detail __________________
 
-client_fixture = <starlette.testclient.TestClient object at 0x0000014866047BD0>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_9464'
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13608'
 
     def test_full_recompute_reconciles_with_detail(client_fixture, fixture_dsn):
 >       _recompute(client_fixture, 2, DATES[0], DATES[-1])
 
-verifier\test_summary.py:155: 
+verifier\test_summary.py:184: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-client = <starlette.testclient.TestClient object at 0x0000014866047BD0>
-vehicle_id = 2, start = datetime.date(2026, 3, 5)
-end = datetime.date(2026, 3, 7)
+client = <httpx.Client object at 0x00000245A05C5310>, vehicle_id = 2
+start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
 
     def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
         response = client.post(
@@ -566,24 +560,25 @@ E       AssertionError: 重算失败 501: {"error":{"code":"NOT_IMPLEMENTED","me
 E       assert 501 == 200
 E        +  where 501 = <Response [501 Not Implemented]>.status_code
 
-verifier\test_summary.py:32: AssertionError
+verifier\test_summary.py:61: AssertionError
 ___________________ test_trajectory_requires_start_and_end ____________________
 
-client_fixture = <starlette.testclient.TestClient object at 0x0000014866047CE0>
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
 
     def test_trajectory_requires_start_and_end(client_fixture):
-        response = client_fixture.get("/api/vehicles/1/trajectory", headers=auth_headers(ADMIN_KEY))
+        headers = auth_headers(ADMIN_KEY)
+        response = client_fixture.get("/api/vehicles/1/trajectory", headers=headers)
 >       assert response.status_code == 422, (
             f"缺少 start/end 的轨迹查询应返回 422，实际 {response.status_code}: {response.text[:200]}"
         )
-E       AssertionError: 缺少 start/end 的轨迹查询应返回 422，实际 200: {"vehicle_id":1,"start":"2026-12-29T15:52:17.223601Z","end":"2026-12-30T15:52:17.223601Z","limit":500,"downsampled":false,"points":[{"id":1,"ts":"2026-12-30T15:51:50Z","lat":0.5,"lon":121.5,"speed_kmh
+E       AssertionError: 缺少 start/end 的轨迹查询应返回 422，实际 200: {"vehicle_id":1,"start":"2026-12-29T18:00:00.069614Z","end":"2026-12-30T18:00:00.069614Z","limit":500,"downsampled":false,"points":[{"id":2,"ts":"2026-12-30T16:59:33Z","lat":0.7,"lon":121.7,"speed_kmh
 E       assert 200 == 422
 E        +  where 200 = <Response [200 OK]>.status_code
 
-verifier\test_trajectory.py:16: AssertionError
+verifier\test_trajectory.py:32: AssertionError
 ____________ test_trajectory_rejects_window_longer_than_seven_days ____________
 
-client_fixture = <starlette.testclient.TestClient object at 0x0000014866047AC0>
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
 
     def test_trajectory_rejects_window_longer_than_seven_days(client_fixture):
         response = client_fixture.get(
@@ -598,73 +593,89 @@ E       AssertionError: 超过 7 天的时间窗应返回 422，实际 200: {"ve
 E       assert 200 == 422
 E        +  where 200 = <Response [200 OK]>.status_code
 
-verifier\test_trajectory.py:40: AssertionError
+verifier\test_trajectory.py:86: AssertionError
 _________ test_trajectory_keyset_pagination_has_no_duplicates_or_gaps _________
 
-client_fixture = <starlette.testclient.TestClient object at 0x0000014866047790>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_9464'
+client_fixture = <httpx.Client object at 0x00000245A05C5310>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13608'
 
     def test_trajectory_keyset_pagination_has_no_duplicates_or_gaps(client_fixture, fixture_dsn):
         expected = [p["id"] for p in fetch_points(fixture_dsn, 8)]
         assert len(expected) == 151
         start = "2025-12-31T23:50:00Z"
         end = "2026-01-01T00:15:00Z"
-        received: list[int] = []
-        cursor = None
-        pages = 0
-        while True:
-            params: dict[str, object] = {"start": start, "end": end, "limit": 37}
-            if cursor:
-                params["cursor"] = cursor
-            response = client_fixture.get(
-                "/api/vehicles/8/trajectory", params=params, headers=auth_headers(ADMIN_KEY)
-            )
-            assert response.status_code == 200, response.text
-            body = response.json()
-            page = [p["id"] for p in body["points"]]
->           assert len(page) <= 37, f"limit=37 但单页返回 {len(page)} 个点"
-E           AssertionError: limit=37 但单页返回 100 个点
-E           assert 100 <= 37
-E            +  where 100 = len([8000000, 8000001, 8000002, 8000003, 8000004, 8000005, ...])
+        # TASK §3.4/§4.2：非法游标 → 422 INVALID_CURSOR。
+>       _error(
+            client_fixture.get(
+                "/api/vehicles/8/trajectory",
+                params={"start": start, "end": end, "limit": 37, "cursor": "not-a-valid-cursor"},
+                headers=auth_headers(ADMIN_KEY),
+            ),
+            422,
+            "INVALID_CURSOR",
+        )
 
-verifier\test_trajectory.py:64: AssertionError
+verifier\test_trajectory.py:98: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+response = <Response [200 OK]>, status = 422, code = 'INVALID_CURSOR'
+
+    def _error(response, status: int, code: str) -> dict:
+>       assert response.status_code == status, (
+            f"期望 HTTP {status}，实际 {response.status_code}: {response.text[:300]}"
+        )
+E       AssertionError: 期望 HTTP 422，实际 200: {"vehicle_id":8,"start":"2025-12-31T23:50:00Z","end":"2026-01-01T00:15:00Z","limit":37,"downsampled":false,"points":[{"id":8000000,"ts":"2025-12-31T23:50:00Z","lat":0.0,"lon":123.0,"speed_kmh":50.0,"heading":90.0,"mileage_km":null},{"id":8000001,"ts":"2025-12-31T23:50:10Z","lat":0.0,"lon":123.001249
+E       assert 200 == 422
+E        +  where 200 = <Response [200 OK]>.status_code
+
+verifier\test_trajectory.py:19: AssertionError
 ______________________ test_trajectory_deep_page_latency ______________________
 
-client_scale = <starlette.testclient.TestClient object at 0x0000014866046AD0>
+client_scale = <httpx.Client object at 0x00000245A07C5BA0>
 
     def test_trajectory_deep_page_latency(client_scale):
         start = "2026-01-01T00:00:00Z"
         end = "2026-01-08T00:00:00Z"
         limit = 100
+        headers = auth_headers(ADMIN_KEY)
+    
+        def timed(params: dict[str, object]):
+            started = time.perf_counter()
+            response = client_scale.get("/api/vehicles/1/trajectory", params=params, headers=headers)
+            return response, time.perf_counter() - started
+    
         cursor = None
         pages = 0
         while pages < 30:
             params: dict[str, object] = {"start": start, "end": end, "limit": limit}
             if cursor:
                 params["cursor"] = cursor
-            started = time.perf_counter()
-            response = client_scale.get(
-                "/api/vehicles/1/trajectory", params=params, headers=auth_headers(ADMIN_KEY)
-            )
-            elapsed = time.perf_counter() - started
+            response, elapsed = timed(params)
             assert response.status_code == 200, response.text
             body = response.json()
             points = body["points"]
             assert len(points) <= limit, f"limit=100 但单页返回 {len(points)} 个点（未按 limit 分页）"
+            if elapsed > DEEP_PAGE_BUDGET_SECONDS:
+                # 共享机器可能瞬时抖动：同一页重试一次仍须满足预算。
+                response, elapsed = timed(params)
+                assert response.status_code == 200, response.text
+                body = response.json()
+                points = body["points"]
+                assert len(points) <= limit, f"limit=100 但单页返回 {len(points)} 个点（未按 limit 分页）"
 >           assert elapsed <= DEEP_PAGE_BUDGET_SECONDS, (
-                f"第 {pages + 1} 页耗时 {elapsed:.3f}s，超过单页预算 {DEEP_PAGE_BUDGET_SECONDS}s"
+                f"第 {pages + 1} 页耗时 {elapsed:.3f}s，超过单页预算 {DEEP_PAGE_BUDGET_SECONDS}s（重试一次后仍超时）"
             )
-E           AssertionError: 第 1 页耗时 1.105s，超过单页预算 0.3s
-E           assert 1.1051511000000573 <= 0.3
+E           AssertionError: 第 1 页耗时 1.028s，超过单页预算 0.3s（重试一次后仍超时）
+E           assert 1.0282477999990078 <= 0.3
 
-verifier\test_trajectory.py:97: AssertionError
+verifier\test_trajectory.py:163: AssertionError
 ============================== warnings summary ===============================
-test_downsample.py::test_downsampled_point_count_equals_window_minutes_plus_endpoints
-  <task>\_gps_venv\Lib\site-packages\starlette\testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+test_export.py::test_export_memory_peak_is_bounded
+  <task> DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
     _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-- generated xml file: <user>\AppData\Local\Temp\gpskit-verifier-2_1qvutq\junit.xml -
+- generated xml file: <user> -
 =========================== short test summary info ===========================
 FAILED verifier\test_downsample.py::test_downsampled_point_count_equals_window_minutes_plus_endpoints
 FAILED verifier\test_downsample.py::test_downsampled_mileage_error_within_two_percent
@@ -693,5 +704,5 @@ FAILED verifier\test_trajectory.py::test_trajectory_requires_start_and_end - ...
 FAILED verifier\test_trajectory.py::test_trajectory_rejects_window_longer_than_seven_days
 FAILED verifier\test_trajectory.py::test_trajectory_keyset_pagination_has_no_duplicates_or_gaps
 FAILED verifier\test_trajectory.py::test_trajectory_deep_page_latency - Asser...
-27 failed, 5 passed, 1 warning in 70.12s (0:01:10)
-RESULT: 5 passed, 27 failed, 0 skipped, total=32, elapsed=71.4s, exit=1
+27 failed, 5 passed, 1 warning in 48.09s
+RESULT: 5 passed, 27 failed, 0 skipped, total=32, elapsed=48.7s, exit=1

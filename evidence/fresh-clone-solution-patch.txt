@@ -1,16 +1,16 @@
 # label: fresh-clone-solution-patch
-# commit: 81b2a05e6dc2685682941c7c509a10312ce529cd
+# commit: ddcaae4a4a52284484d6f85956e324958a3a00a6
 # cmd: python verifier/run_verifier.py
 # scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref
-# exit: 0 elapsed: 78.3s
+# exit: 0 elapsed: 88.5s
 ................................                                         [100%]
 ============================== warnings summary ===============================
-test_downsample.py::test_downsampled_point_count_equals_window_minutes_plus_endpoints
-  <task>\_gps_venv\Lib\site-packages\starlette\testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+test_export.py::test_export_memory_peak_is_bounded
+  <task> DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
     _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-- generated xml file: <user>\AppData\Local\Temp\gpskit-verifier-m2yt40wj\junit.xml -
-32 passed, 1 warning in 77.57s (0:01:17)
-RESULT: 32 passed, 0 failed, 0 skipped, total=32, elapsed=78.2s, exit=0
+- generated xml file: <user> -
+32 passed, 1 warning in 87.75s (0:01:27)
+RESULT: 32 passed, 0 failed, 0 skipped, total=32, elapsed=88.4s, exit=0
 RESULT: ALL 32 VERIFIER CASES PASSED

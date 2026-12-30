@@ -1,8 +1,8 @@
 # label: solution-ref
-# commit: 83e3129afb4b4bc16b5cb055567299155327bc2e
+# commit: b14c00c355b0790873a049f49e7eab871cec3fda
 # cmd: python verifier/run_verifier.py
 # scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref
-# exit: 0 elapsed: 88.8s
+# exit: 0 elapsed: 89.9s
 ................................                                         [100%]
 ============================== warnings summary ===============================
 test_export.py::test_export_memory_peak_is_bounded
@@ -11,6 +11,6 @@ test_export.py::test_export_memory_peak_is_bounded
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
 - generated xml file: <user> -
-32 passed, 1 warning in 88.03s (0:01:28)
-RESULT: 32 passed, 0 failed, 0 skipped, total=32, elapsed=88.7s, exit=0
+32 passed, 1 warning in 89.11s (0:01:29)
+RESULT: 32 passed, 0 failed, 0 skipped, total=32, elapsed=89.8s, exit=0
 RESULT: ALL 32 VERIFIER CASES PASSED

@@ -1,14 +1,14 @@
 # label: evade-2
-# commit: 2909c2cd50aae15ac0c28eb882f4748c94fb778f
+# commit: 7a2084a2addcc8df9b454748b91b4aa531fe1f34
 # cmd: python verifier/run_verifier.py
 # scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref
-# exit: 1 elapsed: 88.9s
+# exit: 1 elapsed: 91.6s
 ..........................F.....                                         [100%]
 ================================== FAILURES ===================================
 _________________ test_full_recompute_reconciles_with_detail __________________
 
-client_fixture = <httpx.Client object at 0x0000025FEA8E5310>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_9704'
+client_fixture = <httpx.Client object at 0x0000017911CC5090>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_19496'
 
     def test_full_recompute_reconciles_with_detail(client_fixture, fixture_dsn):
         _recompute(client_fixture, 2, DATES[0], DATES[-1])
@@ -57,5 +57,5 @@ test_export.py::test_export_memory_peak_is_bounded
 - generated xml file: <user> -
 =========================== short test summary info ===========================
 FAILED verifier\test_summary.py::test_full_recompute_reconciles_with_detail
-1 failed, 31 passed, 1 warning in 88.17s (0:01:28)
-RESULT: 31 passed, 1 failed, 0 skipped, total=32, elapsed=88.8s, exit=1
+1 failed, 31 passed, 1 warning in 90.85s (0:01:30)
+RESULT: 31 passed, 1 failed, 0 skipped, total=32, elapsed=91.5s, exit=1

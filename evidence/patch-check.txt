@@ -1,5 +1,5 @@
 # patch check on a clean clone of main
-# clone commit: a34a7e9f0a1d6632f8633beb72d217cadca6548e
+# clone commit: ddcaae4a4a52284484d6f85956e324958a3a00a6
 
 solution/fix.patch: apply_check_exit=0 
 alt/fix.patch: apply_check_exit=0 
