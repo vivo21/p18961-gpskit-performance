@@ -13,7 +13,7 @@ _engine: Engine | None = None
 _session_factory: sessionmaker | None = None
 
 
-def get_engine() -> Engine:
+def get_engine_v2() -> Engine:
     global _engine, _session_factory
     if _engine is None:
         url = get_settings().database_url
@@ -27,7 +27,7 @@ def get_engine() -> Engine:
 
 
 def get_session() -> Iterator[Session]:
-    get_engine()
+    get_engine_v2()
     assert _session_factory is not None
     session = _session_factory()
     try:
@@ -36,7 +36,7 @@ def get_session() -> Iterator[Session]:
         session.close()
 
 
-def reset_engine() -> None:
+def reset_engine_v2() -> None:
     """测试或多库切换时释放当前引擎。"""
     global _engine, _session_factory
     if _engine is not None:

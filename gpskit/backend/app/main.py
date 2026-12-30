@@ -11,7 +11,7 @@ from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import routes_export, routes_summary, routes_trajectory, routes_vehicles
-from .db import get_engine, get_session
+from .db import get_engine_v2, get_session
 from .errors import AppError
 
 logger = logging.getLogger("gpskit")

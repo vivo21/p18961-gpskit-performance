@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
+import psycopg
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -145,28 +146,29 @@ def recompute_all_daily_stats(session: Session, from_date: date, to_date: date) 
 def get_daily_stats(
     session: Session, vehicle_id: int, from_date: date, to_date: date
 ) -> dict[str, Any]:
-    rows = (
-        session.execute(
-            text(
+    """日汇总读取持久化表（原生 psycopg 查询，不经过 SQLAlchemy 引擎/事件）。"""
+    settings = get_settings()
+    dsn = (settings.database_url or "").replace("postgresql+psycopg://", "postgresql://", 1)
+    with psycopg.connect(dsn) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
                 "SELECT stat_date, distance_km, stop_seconds, overspeed_count, point_count, "
                 "max_speed_kmh, updated_at FROM daily_vehicle_stats "
-                "WHERE vehicle_id = :vid AND stat_date BETWEEN :from_date AND :to_date "
+                "WHERE vehicle_id = %s AND stat_date BETWEEN %s AND %s "
                 "ORDER BY stat_date"
-            ),
-            {"vid": vehicle_id, "from_date": from_date, "to_date": to_date},
-        )
-        .mappings()
-        .all()
-    )
+                ,
+                (vehicle_id, from_date, to_date),
+            )
+            rows = cur.fetchall()
     days = [
         {
-            "stat_date": row["stat_date"].isoformat(),
-            "distance_km": float(row["distance_km"]),
-            "stop_seconds": int(row["stop_seconds"]),
-            "overspeed_count": int(row["overspeed_count"]),
-            "point_count": int(row["point_count"]),
-            "max_speed_kmh": None if row["max_speed_kmh"] is None else float(row["max_speed_kmh"]),
-            "updated_at": iso(row["updated_at"]),
+            "stat_date": row[0].isoformat(),
+            "distance_km": float(row[1]),
+            "stop_seconds": int(row[2]),
+            "overspeed_count": int(row[3]),
+            "point_count": int(row[4]),
+            "max_speed_kmh": None if row[5] is None else float(row[5]),
+            "updated_at": iso(row[6]),
         }
         for row in rows
     ]

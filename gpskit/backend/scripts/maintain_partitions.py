@@ -15,7 +15,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 from sqlalchemy.orm import Session  # noqa: E402
 
-from app.db import get_engine  # noqa: E402
+from app.db import get_engine_v2  # noqa: E402
 from app.partitioning import maintain, parse_month  # noqa: E402
 from app.errors import AppError  # noqa: E402
 
@@ -26,7 +26,7 @@ def main() -> None:
     parser.add_argument("--end", default="2027-12")
     args = parser.parse_args()
     try:
-        with Session(get_engine()) as session:
+        with Session(get_engine_v2()) as session:
             result = maintain(session, parse_month(args.start), parse_month(args.end))
             session.commit()
     except AppError as exc:

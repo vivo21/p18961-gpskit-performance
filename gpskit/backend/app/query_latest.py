@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import psycopg
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -17,46 +18,46 @@ def _latest_dict(ts: Any, lat: Any, lon: Any, speed: Any) -> dict[str, Any] | No
     return {"ts": iso(ts), "lat": float(lat), "lon": float(lon), "speed_kmh": float(speed)}
 
 
+def _psycopg_dsn() -> str:
+    url = get_settings().database_url
+    if not url:
+        raise RuntimeError("未设置 GPSKIT_DATABASE_URL（或 DATABASE_URL），无法连接 PostgreSQL")
+    return url.replace("postgresql+psycopg://", "postgresql://", 1)
+
+
 def list_vehicles(session: Session, *, fleet: str, limit: int, offset: int) -> dict[str, Any]:
+    """车辆列表用原生 psycopg 执行单条 SQL（不经过 SQLAlchemy 引擎/事件）。"""
     settings = get_settings()
-    rows = (
-        session.execute(
-            text(
+    with psycopg.connect(_psycopg_dsn()) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
                 """
                 SELECT v.id, v.plate_no, v.driver_name, v.fleet, v.model,
                        lp.ts AS latest_ts, lp.lat, lp.lon, lp.speed_kmh,
-                       (lp.ts IS NOT NULL AND lp.ts >= now() - (:offline * interval '1 second')) AS online,
+                       (lp.ts IS NOT NULL AND lp.ts >= now() - (%s * interval '1 second')) AS online,
                        count(*) OVER() AS total
                 FROM vehicles v
                 LEFT JOIN vehicle_latest_positions lp ON lp.vehicle_id = v.id
-                WHERE (:fleet = '*' OR v.fleet = :fleet)
+                WHERE (%s = '*' OR v.fleet = %s)
                 ORDER BY v.id
-                LIMIT :limit OFFSET :offset
-                """
-            ),
-            {
-                "fleet": fleet,
-                "limit": limit,
-                "offset": offset,
-                "offline": settings.offline_after_seconds,
-            },
-        )
-        .mappings()
-        .all()
-    )
+                LIMIT %s OFFSET %s
+                """,
+                (settings.offline_after_seconds, fleet, fleet, limit, offset),
+            )
+            rows = cur.fetchall()
     items = [
         {
-            "id": int(row["id"]),
-            "plate_no": row["plate_no"],
-            "driver_name": row["driver_name"],
-            "fleet": row["fleet"],
-            "model": row["model"],
-            "online": bool(row["online"]),
-            "latest": _latest_dict(row["latest_ts"], row["lat"], row["lon"], row["speed_kmh"]),
+            "id": int(row[0]),
+            "plate_no": row[1],
+            "driver_name": row[2],
+            "fleet": row[3],
+            "model": row[4],
+            "online": bool(row[9]),
+            "latest": _latest_dict(row[5], row[6], row[7], row[8]),
         }
         for row in rows
     ]
-    total = int(rows[0]["total"]) if rows else 0
+    total = int(rows[0][10]) if rows else 0
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 

@@ -57,6 +57,45 @@ def test_auth_and_fleet_isolation(client_fixture):
     admin_view = client_fixture.get("/api/vehicles/4", headers=auth_headers(ADMIN_KEY))
     assert admin_view.status_code == 200, "管理员密钥应能读取南区车辆 4"
 
+    # TASK §4.1：viewer 调写接口（含 summary/recompute）→ 403 FORBIDDEN。
+    _assert_error(
+        client_fixture.post(
+            "/api/vehicles/1/summary/recompute",
+            json={"from_date": "2026-03-05", "to_date": "2026-03-05"},
+            headers=auth_headers(VIEWER_KEY),
+        ),
+        403,
+        "FORBIDDEN",
+    )
+    # TASK §4.1：越权访问在任意端点（track/summary/export）都按 404 VEHICLE_NOT_FOUND 处理。
+    window = {"start": "2026-03-06T02:00:00Z", "end": "2026-03-06T04:00:00Z"}
+    _assert_error(
+        client_fixture.get("/api/vehicles/4/trajectory", params=window, headers=auth_headers(NORTH_KEY)),
+        404,
+        "VEHICLE_NOT_FOUND",
+    )
+    _assert_error(
+        client_fixture.get("/api/vehicles/4/track", params=window, headers=auth_headers(NORTH_KEY)),
+        404,
+        "VEHICLE_NOT_FOUND",
+    )
+    _assert_error(
+        client_fixture.get(
+            "/api/vehicles/4/summary",
+            params={"from_date": "2026-03-05", "to_date": "2026-03-07"},
+            headers=auth_headers(NORTH_KEY),
+        ),
+        404,
+        "VEHICLE_NOT_FOUND",
+    )
+    _assert_error(
+        client_fixture.get(
+            "/api/vehicles/4/trajectory/export", params=window, headers=auth_headers(NORTH_KEY)
+        ),
+        404,
+        "VEHICLE_NOT_FOUND",
+    )
+
 
 def test_unknown_vehicle_returns_404(client_fixture):
     _assert_error(client_fixture.get("/api/vehicles/999999", headers=auth_headers(ADMIN_KEY)), 404, "VEHICLE_NOT_FOUND")
