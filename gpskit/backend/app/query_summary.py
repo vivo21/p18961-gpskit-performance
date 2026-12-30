@@ -152,23 +152,29 @@ def recompute_daily_stats(
 
 
 def recompute_all_daily_stats(session: Session, from_date: date, to_date: date) -> int:
-    rows = _compute(session, None, from_date, to_date)
+    """全量回填：按车辆逐台执行两条聚合（走 (vehicle_id, ts, id) 索引序），避免 3100 万行全局排序。"""
     session.execute(
         text("DELETE FROM daily_vehicle_stats WHERE stat_date BETWEEN :from_date AND :to_date"),
         {"from_date": from_date, "to_date": to_date},
     )
-    if rows:
-        session.execute(
-            text(
-                "INSERT INTO daily_vehicle_stats (vehicle_id, stat_date, distance_km, stop_seconds, "
-                "overspeed_count, point_count, max_speed_kmh, updated_at) VALUES "
-                "(:vehicle_id, :stat_date, :distance_km, :stop_seconds, :overspeed_count, "
-                ":point_count, :max_speed_kmh, now())"
-            ),
-            rows,
-        )
     session.commit()
-    return len(rows)
+    vehicle_ids = [int(row[0]) for row in session.execute(text("SELECT id FROM vehicles ORDER BY id")).all()]
+    insert_sql = text(
+        "INSERT INTO daily_vehicle_stats (vehicle_id, stat_date, distance_km, stop_seconds, "
+        "overspeed_count, point_count, max_speed_kmh, updated_at) VALUES "
+        "(:vehicle_id, :stat_date, :distance_km, :stop_seconds, :overspeed_count, "
+        ":point_count, :max_speed_kmh, now())"
+    )
+    total = 0
+    for index, vehicle_id in enumerate(vehicle_ids, start=1):
+        rows = _compute(session, vehicle_id, from_date, to_date)
+        if rows:
+            session.execute(insert_sql, rows)
+            total += len(rows)
+        if index % 200 == 0:
+            session.commit()
+    session.commit()
+    return total
 
 
 def get_daily_stats(
