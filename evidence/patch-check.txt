@@ -1,0 +1,11 @@
+# patch check on a clean clone of main
+# clone commit: a34a7e9f0a1d6632f8633beb72d217cadca6548e
+
+solution/fix.patch: apply_check_exit=0 
+alt/fix.patch: apply_check_exit=0 
+evasion/evade-1.patch: apply_check_exit=0 
+evasion/evade-2.patch: apply_check_exit=0 
+evasion/evade-3.patch: apply_check_exit=0 
+
+solution/fix.patch: apply_exit=0 source_files_after_apply=38 
+alt/fix.patch: apply_exit=0 source_files_after_apply=38 

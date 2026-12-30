@@ -1,0 +1,10 @@
+# EXPLAIN (ANALYZE, BUFFERS) narrow window query against gpskit_p18961_scale_base
+# SQL: SELECT id, ts, lat, lon, speed_kmh FROM trajectory_points WHERE vehicle_id = 1
+#      AND ts >= '2026-03-15T00:00:00+00' AND ts < '2026-03-16T00:00:00+00' ORDER BY ts, id LIMIT 500
+# scale: 2000 vehicles / 180 days / 31,283,100 trajectory points (seed SEED=20261227)
+# exit: 0
+ Limit None None rows 500 hit 90 read 322334 sort None
+   Gather Merge None None rows 500 hit 90 read 322334 sort None
+     Sort None None rows 385 hit 90 read 322334 sort ['ts', 'id']
+       Seq Scan trajectory_points None rows 5760 hit 0 read 322334 sort None
+buffers 322424 exec_ms 174550.016

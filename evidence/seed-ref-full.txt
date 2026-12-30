@@ -1,0 +1,17 @@
+# fresh full seed on a new database (reference branch solution-ref, commit b1746da)
+# command: python scripts/seed_gps.py   (2000 vehicles / 180 days / 10 hot)
+
+seed start: vehicles=2000 days=180 hot=10 expected_points=31283100 seed=20261227
+secondary indexes dropped for bulk load: ix_trajectory_points_vehicle_ts_id
+insert hotspot trajectory_points ...
+hot rows inserted: 31104000, 1056.1s
+insert cold trajectory_points ...
+cold rows inserted: 179100, 1058.3s
+secondary indexes rebuilt: 1, 1335.2s
+build vehicle_latest_positions ...
+latest positions: 2000 rows, 1384.0s
+build daily_vehicle_stats (analytic from deterministic seed rules) ...
+daily stats: 180910 rows, 1396.2s
+ANALYZE tables for stable query plans ...
+analyze done, 1455.6s
+seed done: {'vehicles': 2000, 'trajectory_points': 31283100, 'daily_stats': 180910, 'latest_positions': 2000, 'trajectory_table_size': '8300 MB', 'elapsed_seconds': 1513.47, 'seed': 20261227}

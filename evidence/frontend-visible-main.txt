@@ -1,0 +1,52 @@
+# cwd: <repo>\gpskit\frontend
+# node: v22.23.4
+
+$ npm run build
+# exit=0
+> gpskit-frontend@1.0.0 build
+> tsc --noEmit && vite build
+
+vite v5.4.14 building for production...
+transforming...
+✓ 37 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.40 kB │ gzip:  0.30 kB
+dist/assets/index-CMZuD-a9.css    1.36 kB │ gzip:  0.69 kB
+dist/assets/index-BhAGj0qS.js   150.68 kB │ gzip: 48.92 kB
+✓ built in 694ms
+
+$ npm test
+# exit=0
+> gpskit-frontend@1.0.0 test
+> vitest run
+
+
+ RUN  v2.1.9 <repo>/gpskit/frontend
+
+ ✓ tests/app.test.tsx (2 tests) 112ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  22:02:12
+   Duration  1.82s (transform 127ms, setup 0ms, collect 431ms, tests 112ms, environment 890ms, prepare 121ms)
+
+$ npm run e2e
+# exit=0
+> gpskit-frontend@1.0.0 e2e
+> playwright test
+
+
+Running 1 test using 1 worker
+
+  ok 1 e2e\console.spec.ts:3:1 › 车辆列表首屏显示号牌与在线状态 (352ms)
+
+  1 passed (5.0s)
+[stderr]
+[2m[WebServer] [22m(node:19256) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+(node:23276) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:23276) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+

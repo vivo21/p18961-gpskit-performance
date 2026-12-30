@@ -1,0 +1,18 @@
+# clean clone of https://github.com/vivo21/p18961-gpskit-workspace (branch workspace)
+
+git clone exit=0 
+clone HEAD=52bfe1baba961829326ced8b082a6d11a7147f09
+files=80
+suspicious_paths=[]
+offline pip install exit=0 
+alembic upgrade head exit=0
+seed (50 vehicles / 10 days / 2 hot) exit=0
+seed done: {'vehicles': 50, 'trajectory_points': 345840, 'daily_stats': 260, 'latest_positions': 50, 'trajectory_table_size': '43 MB', 'elapsed_seconds': 4.25, 'seed': 20261227}
+visible backend tests exit=0: 5 passed in 0.32s
+uvicorn GET /api/health -> 200 {"status":"ok","database":"ok"}
+uvicorn GET /api/vehicles -> 200 items=5 total=50
+uvicorn stopped (returncode=1)
+npm ci exit=0: added 188 packages in 11s
+npm run build exit=0: dist/assets/index-CMZuD-a9.css    1.36 kB │ gzip:  0.69 kB | dist/assets/index-BhAGj0qS.js   150.68 kB │ gzip: 48.92 kB | ✓ built in 583ms
+npm test exit=0:       Tests  2 passed (2) |    Start at  22:53:09 |    Duration  1.41s (transform 104ms, setup 0ms, collect 339ms, tests 88ms, environment 573ms, prepare 119ms)
+npm run e2e exit=0:   ok 1 e2e\console.spec.ts:3:1 › 车辆列表首屏显示号牌与在线状态 (335ms) |  |   1 passed (6.1s)

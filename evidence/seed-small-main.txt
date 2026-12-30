@@ -1,0 +1,17 @@
+# fresh seed on new database gpskit_p18961_seedsmall_main; branch main; command: python scripts/seed_gps.py --vehicles 50 --days 10 --hot-vehicles 2
+# alembic exit=0 seed exit=0
+
+seed start: vehicles=50 days=10 hot=2 expected_points=345840 seed=20261227
+secondary indexes dropped for bulk load: ix_trajectory_points_vehicle_id
+insert hotspot trajectory_points ...
+hot rows inserted: 345600, 5.6s
+insert cold trajectory_points ...
+cold rows inserted: 240, 5.6s
+secondary indexes rebuilt: 1, 5.9s
+build vehicle_latest_positions ...
+latest positions: 50 rows, 6.0s
+build daily_vehicle_stats (analytic from deterministic seed rules, naive semantics) ...
+daily stats: 260 rows, 6.2s
+ANALYZE tables for stable query plans ...
+analyze done, 6.5s
+seed done: {'vehicles': 50, 'trajectory_points': 345840, 'daily_stats': 260, 'latest_positions': 50, 'trajectory_table_size': '43 MB', 'elapsed_seconds': 6.74, 'seed': 20261227}

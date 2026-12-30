@@ -1,0 +1,7 @@
+# row counts of prepared scale databases (psql count(*) on 2000-vehicle / 31,283,100-point scale databases)
+database | vehicles | trajectory_points | vehicle_latest_positions | daily_vehicle_stats
+gpskit_p18961_scale_base | 2000 | 31283100 | 2000 | 180900
+gpskit_p18961_scale_ref | 2000 | 31283100 | 2000 | 180910
+gpskit_p18961_scale_alt | 2000 | 31283100 | 2000 | 180910
+gpskit_p18961_scale_ev1 | 2000 | 31283100 | 2000 | 180910
+gpskit_p18961_scale_ref_fresh | 2000 | 31283100 | 2000 | 180910

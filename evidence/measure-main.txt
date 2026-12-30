@@ -1,0 +1,16 @@
+# label: main
+# commit: a34a7e9f0a1d6632f8633beb72d217cadca6548e
+# database: gpskit_p18961_scale_base
+# cmd: GPSKIT_DATABASE_URL=... python scripts/measure_perf.py
+# exit: 0
+
+== measure run ==
+database: 127.0.0.1:5433/gpskit_p18961_scale_base
+sqlalchemy: 2.0.41
+fastapi: 0.115.14
+explain narrow: buffers=322424 execution_ms=69874.4 relations=['trajectory_points'] indexes=[] seq_scan=['trajectory_points']
+deep page: stop at page 1 (points=100, next_cursor=False)
+deep page: pages_ok=0 (未能在参考解/alt 上取得 30 页游标)
+list200: status=200 items=200 total=2000 selects=202 elapsed_s=868.1845
+export100k: status=200 lines=100000 peak_mib=84.03
+table: rows=31283100 total_size=3925 MB

@@ -1,0 +1,32 @@
+== gpskit p18961 versions ==
+python: Python 3.13.14
+node: v22.23.4
+npm: 10.9.9
+postgres client: psql (PostgreSQL) 17.6
+postgres server: PostgreSQL 17.6 on x86_64-windows, compiled by msvc-19.44.35213, 64-bit
+edge: 159.0.4402.78
+python packages:
+  alembic==1.16.5
+  anyio==4.17.0
+  fastapi==0.115.14
+  httpx==0.28.1
+  psycopg==3.2.9
+  psycopg-binary==3.2.9
+  pydantic==2.11.7
+  pytest==8.4.1
+  SQLAlchemy==2.0.41
+  starlette==0.46.2
+  uvicorn==0.35.0
+frontend package.json deps:
+  react==18.3.1
+  react-dom==18.3.1
+  @playwright/test==1.51.0
+  @testing-library/jest-dom==6.6.3
+  @testing-library/react==16.1.0
+  @types/react==18.3.12
+  @types/react-dom==18.3.1
+  @vitejs/plugin-react==4.3.4
+  jsdom==25.0.1
+  typescript==5.7.2
+  vite==5.4.14
+  vitest==2.1.9

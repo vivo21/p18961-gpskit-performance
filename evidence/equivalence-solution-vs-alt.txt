@@ -1,0 +1,12 @@
+# equivalence: solution-ref vs alt-ref (same fixture DB content)
+
+summary rows (vehicle 2, 2026-03-05..07):
+  2026-03-05: distance=16.88888888888652 stop=360/360 overspeed=2/2 points=120/120 max_speed=90.0/90.0
+  2026-03-06: distance=6.416666666670391 stop=0/0 overspeed=0/0 points=31/31 max_speed=90.0/90.0
+  2026-03-07: distance=4.833333333335501 stop=50/50 overspeed=2/2 points=31/31 max_speed=90.0/90.0
+track points: ref=32 alt=32
+track mileage km: ref=24.913333333295824 alt=24.913333333295824 diff=0.0
+zero offsets: ref=[600, 660, 720, 780, 840] alt=[600, 660, 720, 780, 840]
+max speed: ref=88.8 alt=88.8
+
+RESULT: IDENTICAL (tolerance 1e-9)
