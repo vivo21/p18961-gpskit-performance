@@ -167,9 +167,13 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
             cur.execute(
                 """
                 INSERT INTO vehicle_latest_positions (vehicle_id, ts, lat, lon, speed_kmh, updated_at)
-                SELECT DISTINCT ON (vehicle_id) vehicle_id, ts, lat, lon, speed_kmh, now()
-                FROM trajectory_points
-                ORDER BY vehicle_id, ts DESC, id DESC
+                SELECT tp.vehicle_id, tp.ts, tp.lat, tp.lon, tp.speed_kmh, now()
+                FROM (
+                    SELECT vehicle_id, max(ts) AS max_ts, max(id) AS max_id
+                    FROM trajectory_points GROUP BY vehicle_id
+                ) m
+                JOIN trajectory_points tp
+                  ON tp.vehicle_id = m.vehicle_id AND tp.ts = m.max_ts AND tp.id = m.max_id
                 ON CONFLICT (vehicle_id) DO UPDATE SET
                     ts = EXCLUDED.ts, lat = EXCLUDED.lat, lon = EXCLUDED.lon,
                     speed_kmh = EXCLUDED.speed_kmh, updated_at = now()
