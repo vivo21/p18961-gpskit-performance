@@ -1,0 +1,112 @@
+# p18961 · gpskit 车队轨迹查询性能优化题包
+
+FastAPI 0.115 + SQLAlchemy 2.0 + PostgreSQL 17（原生月分区）+ React 18 + Vite 5 + TypeScript 5 的性能优化题包。
+
+- 题目说明：`TASK.md`
+- 三轮需求轨迹：`trajectory.md`
+- 初始工程（28 源文件）：`gpskit/`
+- 参考解补丁（→38 源文件）：`solution/fix.patch`
+- 第二正确实现：`alt/fix.patch`（单表 + BRIN + 两查询日汇总）
+- 三类规避样本：`evasion/evade-1.patch`、`evasion/evade-2.patch`、`evasion/evade-3.patch`
+- 判分器（10 文件 32 例）：`verifier/`
+- 证据账本：`EVIDENCE.md` 与 `evidence/`
+- 交付物清单与摘要哈希：`MANIFEST.sha256`
+- 分支模型：`docs/BRANCHES.md`
+- 依赖来源与授权：`SOURCES.md`、`THIRD_PARTY_NOTICES.md`、`LICENSE`
+
+## 快速复现（判分 32 例）
+
+要求：Python 3.13.14、Node.js 22.23.4、PostgreSQL 17.6（127.0.0.1:5433）、Playwright 1.51.0（使用系统 Edge，无需下载浏览器）。
+
+```bash
+# 数据库连接（口令只放环境变量或 pgpass，不写进仓库）
+export GPSKIT_ADMIN_DSN=postgresql://postgres@127.0.0.1:5433/postgres
+export PGPASSWORD=...        # 或配置 ~/.pgpass
+
+# 离线安装后端（wheelhouse 为 Python 3.13 win_amd64 全量 wheel）
+python -m venv .venv && . .venv/bin/activate
+pip install --no-index --find-links wheelhouse -r gpskit/backend/requirements-dev.txt
+
+# 一条命令跑 32 例：自动建夹具库与规模库（规模库现场 seed 31,283,100 点）
+bash run.sh
+```
+
+Windows：`run.ps1`（`$env:GPSKIT_PYTHON` 指向 Python 3.13 解释器）。
+
+说明：
+
+- 判分器默认每次现场执行 `seed_gps.py` 灌入 31,283,100 点（约数分钟，取决于机器）；设置 `GPSKIT_SCALE_DSN=postgresql+psycopg://postgres@127.0.0.1:5433/<已灌好的库>` 可复用已灌好的规模库（判分器会核对行数为 31,283,100）。
+- 判分器运行结束会删除它自己创建的临时库；`GPSKIT_SCALE_DSN` 指向的库不会被删除。
+- 初始基线（`review-p18961`/main）应得到 **5 通过 / 27 失败**；应用 `solution/fix.patch` 或 `alt/fix.patch` 后为 **32 passed**；三个规避样本分别被对应分组拦截。实测与原始输出见 `EVIDENCE.md`。
+
+## 跑初始工程（手动）
+
+```bash
+export GPSKIT_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:5433/gpskit
+cd gpskit/backend
+alembic upgrade head
+python scripts/seed_gps.py                 # 2000 辆车 / 180 天 / 31,283,100 点
+uvicorn app.main:app --port 8228
+
+cd ../frontend
+npm ci && npm run build
+npm run preview -- --port 4173             # 默认 API 代理指向 127.0.0.1:8228（开发用 npm run dev）
+```
+
+可见测试：
+
+```bash
+cd gpskit/backend && python -m pytest -q            # 5 个纯函数冒烟
+cd gpskit/frontend && npm test                      # 2 个 Vitest
+cd gpskit/frontend && npm run e2e                   # 1 个 Playwright（需先 npm run build）
+```
+
+## 初始工程结构
+
+```
+gpskit/
+  backend/
+    app/                  FastAPI 路由、模型、配置、错误、服务（初始为朴素实现）
+    migrations/           Alembic（0001_initial：车辆/司机/轨迹点单表/最新位置/日汇总）
+    scripts/              seed_gps.py（确定性合成数据）、maintain_partitions.py
+    tests/                可见冒烟单测
+    alembic.ini, pytest.ini, requirements*.txt
+  frontend/
+    src/                  React 18 + TS 5 页面（车辆列表、轨迹、日汇总、导出）
+    tests/ e2e/           可见 Vitest / Playwright
+    package.json, package-lock.json, vite/vitest/playwright 配置
+```
+
+## 参考解做了什么（`solution/fix.patch`）
+
+1. **按月原生分区**：`trajectory_points` 改为 `PARTITION BY RANGE (ts)`，建 2025-01..2027-12 整月子表，父表 `(vehicle_id, ts, id)` 复合索引自动下发；`partitioning.py` 实现幂等的 `CREATE TABLE IF NOT EXISTS ... PARTITION OF`。
+2. **键集分页 + 服务端抽稀**：`cursors.py` 不透明游标（严格校验）、`query_trajectory.py` 键集查询、`downsample.py` 1 分钟分桶（最高速代表 + 首尾点）、`GET /track` 默认抽稀；前端 `useTrack.ts` 直接使用服务端抽稀结果。
+3. **最新位置表单查询**：`query_latest.py` 用 `vehicles LEFT JOIN vehicle_latest_positions` + `count(*) OVER()` 一条 SQL；上报 location 时 insert 轨迹点 + upsert 最新位置（更早的 ts 不覆盖）。
+4. **日汇总增量重算**：`query_summary.py` 单条窗口 CTE 同时算间隔维度（归属 prev 本地日）与点维度（归属当前本地日），只删/写指定日期范围；`GET summary` 只读 `daily_vehicle_stats`。
+5. **流式导出**：`query_export.py` 先 `count(*)` 判断 100,000 上限，再 `stream_results=True + yield_per=1000` 分批产出 NDJSON；超限 413 `EXPORT_LIMIT_EXCEEDED`。
+
+第二正确实现（`alt-ref`）保留单表，加 `BRIN(ts)` 与 `(vehicle_id, ts, id)` 复合 B-tree，日汇总用两条独立聚合 SQL 在 Python 合并；同跑 32/32，日汇总与抽稀里程与参考解逐组一致（见 `evidence/equivalence-solution-vs-alt.txt`）。
+
+## 分支模型
+
+| 分支 | 说明 |
+|---|---|
+| `review-p18961`（默认；本地 `main`） | 基线工程 + 题面 + 判分器 + 文档 + 证据；应用补丁后 32/32 |
+| `solution-ref` | 参考解（月分区 + 日汇总表 + 流式导出） |
+| `alt-ref` | 第二正确实现（单表 + BRIN + 两查询日汇总） |
+| `evade-1` | 不分区，只建一个大的 `ts` B-tree 索引 |
+| `evade-2` | 日汇总每次请求实时聚合轨迹明细（不读汇总表） |
+| `evade-3` | 后端返回全量原始点，抽稀与分页交给前端 |
+
+## 判分口径摘要
+
+- 32 例 = 分区与索引 6 + 轨迹查询 5 + 最新位置 4 + 降采样 5 + 日汇总 6 + 导出 3 + 回归 3。
+- 硬阈值（与 `TASK.md` 一致）：深页/单页预算 0.30 秒；窄窗执行计划共享页 < 4000 页；10 万点导出进程内存峰值 < 40 MiB；在线阈值 300 秒；最大时间窗 7 天；导出上限 100,000 点。
+- 接受两种存储方案（原生月分区 / 单表+BRIN+复合索引），只按可观察行为与执行计划判定，不绑定索引名、CSS 类名或内部函数名。
+
+## 已知取舍
+
+- 性能判定用确定性指标（SQL 条数、执行计划缓冲页、行数、请求延迟中位数、进程内存峰值），不使用波动的 FPS；延迟阈值在参考解上实测约一个数量级的余量。
+- 深页用例使用 30 次顺序翻页得到不透明游标，再测 5 次；游标格式不作为契约。
+- 导出内存用 `tracemalloc` 测进程峰值，旧实现（整表读入 + 拼接字符串）会显著超出 40 MiB。
+- React 端为可运行的业务页面与可见 Vitest/Playwright 冒烟；32 例判分聚焦 API/数据库契约与性能，前端交互由可见测试与 EVIDENCE 记录佐证。
