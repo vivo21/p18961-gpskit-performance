@@ -35,14 +35,14 @@
 > “车辆列表打开很慢，一页 200 辆要发两百多条 SQL，逐车查最新位置；在线状态也不准，三天没上报的车还显示在线。地图更糟：一次把几万个原始点拉回浏览器，页面直接卡死。轨迹查询还只给 100 条，翻页都没有。请按下面口径改：”
 
 **要求**
-1. **最新位置**：`POST /api/vehicles/{id}/location` 插入轨迹点的同时 upsert `vehicle_latest_positions`（比当前最新位置更早的 ts 不覆盖）；`GET /api/vehicles` 必须由一条 SQL（或等效批量查询，含总数）提供，不得逐车查询轨迹表或最新位置表（判分口径：PostgreSQL 表统计中列表不扫描 `trajectory_points`，`vehicles`/`vehicle_latest_positions` 各 ≤6 次表扫描）；`online = latest.ts >= now() - 300 秒`，无位置或超过 300 秒显示离线。
+1. **最新位置**：`POST /api/vehicles/{id}/location` 插入轨迹点的同时 upsert `vehicle_latest_positions`（比当前最新位置更早的 ts 不覆盖）；`GET /api/vehicles` 整个列表（items 与 total）必须由**恰好 1 条业务 SQL** 提供，不得先 count 再查 items（两条 SQL），也不得逐车查询轨迹表或最新位置表（判分口径：判分器经本地 PostgreSQL 协议计数代理统计该请求期间执行的业务 SELECT/WITH 语句数，排除连接探活 `SELECT 1` 与驱动初始化，要求恰好 1 条；并用表统计辅助断言列表不扫描 `trajectory_points`）；`online = latest.ts >= now() - 300 秒`，无位置或超过 300 秒显示离线。
 2. **服务端 1 分钟抽稀**：`GET /api/vehicles/{id}/track` 默认 `downsample=true`，窗口 `[start, end]` 闭区间，`M = floor((end-start)/60s)`，输出首个原始点 + 每个 1 分钟桶内速度最大的点（并列取最早）+ 最后一个原始点（重复按 id 去重）；数据填满时点数为 `M+2`；抽稀后里程与全量里程误差 ≤ 2%；停留点与最高速点必须保留；`downsample=false` 可关闭并返回全部原始点。
 3. **轨迹分页**：`GET /api/vehicles/{id}/trajectory` 的 `start`/`end` 必须成对提供，缺失 → 422 `INVALID_WINDOW`；`end-start` 不得超过 7 天（422 `WINDOW_TOO_LARGE`）；`limit` 1..2000（默认 500），按 `(ts,id)` 键集分页，`next_cursor=null` 表示结束；`/track` 可省略 start/end，缺省最近 24 小时。
 4. **耗时**：规模库上 7 天窗口、`limit=100` 翻到第 30 页后，单页与深页 5 次请求中位数必须 ≤ 0.30 秒；不得用 OFFSET 或把整窗点集一次返回。
 5. 不允许把全量原始点交给前端抽稀。
 
 **验收（14 例）**
-- `verifier/test_latest.py`（4）：列表不逐车查询（PostgreSQL 表统计：不扫 `trajectory_points`，`vehicles`/`vehicle_latest_positions` 各 ≤6 次扫描）、上报后最新位置正确且**更早 ts 不覆盖**、200 辆列表无 N+1、无位置/超时离线。
+- `verifier/test_latest.py`（4）：车辆列表**恰好 1 条业务 SQL**（协议计数代理，含总数；不扫 `trajectory_points`）、上报后最新位置正确且**更早 ts 不覆盖**、200 辆列表同样恰好 1 条 SQL 且 total=2000、无位置/超时离线。
 - `verifier/test_trajectory.py`（5）：缺窗口/start>end/`/track` 单端 → 422 `INVALID_WINDOW`、limit 0/2001 → 422 `VALIDATION_ERROR`、缺省 24 小时、>7 天 422 `WINDOW_TOO_LARGE`、键集分页无重无漏且非法 cursor → 422 `INVALID_CURSOR`、深页耗时。
 - `verifier/test_downsample.py`（5）：32 点 = 30+2、里程误差 ≤2%、停留点保留（08:10..08:14 五个零速代表）、最高速 88.8 保留、可关闭抽稀返回 181 点。
 
@@ -87,3 +87,5 @@
 | evade-3（前端拿全量点自己抽稀） | 6/6 | 3/5 | 4/4 | 1/5 | 6/6 | 3/3 | 3/3 | 26/32 |
 
 > 表中为预期矩阵，实测值以仓库 `EVIDENCE.md` 与 `evidence/verifier-*.txt` 的原始输出为准。
+>
+> 反例：把车辆列表拆成 count + items 两条 SQL 的实现，在新判分器下 30 通过 / 2 失败（`test_vehicle_list_uses_single_query` 与 `test_vehicle_list_has_no_n_plus_one_at_scale`，实际执行 2 条业务 SQL）。
