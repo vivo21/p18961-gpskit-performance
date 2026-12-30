@@ -110,24 +110,28 @@ def main() -> None:
     except Exception as exc:  # noqa: BLE001
         print("deep page: ERROR", exc)
 
-    # 3) 列表 200 辆：表扫描增量（pg_stat_user_tables，与 ORM/驱动无关）与耗时
+    # 3) 列表 200 辆：协议计数代理统计业务 SQL 条数 + 表扫描增量（pg_stat_user_tables）与耗时
     try:
         db_dsn = support.pg_url(dsn)
         with support.ScanMeasure(db_dsn) as scans:
-            with support.isolated_client(dsn) as iso:
+            with support.proxied_client(dsn) as (iso, proxy):
+                warm = iso.get("/api/health", headers=HEADERS)
+                if warm.status_code != 200:
+                    raise RuntimeError(f"health {warm.status_code}")
+                proxy.reset()
                 started = time.perf_counter()
                 response = iso.get("/api/vehicles", params={"limit": 200, "offset": 0}, headers=HEADERS)
                 elapsed = time.perf_counter() - started
+                queries = proxy.business_queries()
         body = response.json() if response.status_code == 200 else {}
         print(
-            "list200: status=%d items=%s total=%s trajectory_scans=%d latest_scans=%d vehicles_scans=%d elapsed_s=%.4f"
+            "list200: status=%d items=%s total=%s business_sql=%d trajectory_scans=%d elapsed_s=%.4f"
             % (
                 response.status_code,
                 len(body.get("items", [])),
                 body.get("total"),
+                len(queries),
                 scans.total(support.trajectory_relations(db_dsn)),
-                scans.delta("vehicle_latest_positions"),
-                scans.delta("vehicles"),
                 elapsed,
             )
         )
