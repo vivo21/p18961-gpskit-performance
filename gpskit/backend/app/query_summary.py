@@ -123,16 +123,23 @@ def recompute_daily_stats(
 
 
 def recompute_all_daily_stats(session: Session, from_date: date, to_date: date) -> int:
-    params = _params(None, from_date, to_date)
+    """种子/全量回填：按车辆逐台重算，让窗口函数走 (vehicle_id, ts, id) 索引序，避免 3100 万行全局排序。"""
     session.execute(
         text(
             "DELETE FROM daily_vehicle_stats WHERE stat_date BETWEEN :from_date AND :to_date"
         ),
         {"from_date": from_date, "to_date": to_date},
     )
-    result = session.execute(text(_RECOMPUTE_SQL), params)
     session.commit()
-    return int(result.rowcount or 0)
+    vehicle_ids = [int(row[0]) for row in session.execute(text("SELECT id FROM vehicles ORDER BY id")).all()]
+    total = 0
+    for index, vehicle_id in enumerate(vehicle_ids, start=1):
+        result = session.execute(text(_RECOMPUTE_SQL), _params(vehicle_id, from_date, to_date))
+        total += int(result.rowcount or 0)
+        if index % 200 == 0:
+            session.commit()
+    session.commit()
+    return total
 
 
 def get_daily_stats(
