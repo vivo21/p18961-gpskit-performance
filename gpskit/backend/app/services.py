@@ -90,6 +90,19 @@ def resolve_window(
     return start, end
 
 
+def resolve_window_naive(start_raw: str | None, end_raw: str | None) -> tuple[datetime, datetime]:
+    """既有实现的窗口解析：缺失时默认最近 24 小时，不做最长 7 天与成对校验。"""
+    settings = get_settings()
+    end = parse_iso_datetime(end_raw) if end_raw else datetime.now(timezone.utc)
+    if start_raw:
+        start = parse_iso_datetime(start_raw)
+    else:
+        start = end - timedelta(hours=settings.default_track_hours)
+    if start > end:
+        raise AppError("INVALID_WINDOW", "start 不能晚于 end", 422)
+    return start, end
+
+
 def vehicle_row(session: Session, vehicle_id: int) -> Any:
     row = (
         session.execute(

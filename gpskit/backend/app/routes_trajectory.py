@@ -35,7 +35,7 @@ def get_trajectory(
             f"limit 不能超过 {settings.trajectory_max_limit}",
             422,
         )
-    window_start, window_end = services.resolve_window(start, end, required=True)
+    window_start, window_end = services.resolve_window_naive(start, end)
     return services.trajectory_page(
         session,
         vehicle_id,
@@ -58,5 +58,5 @@ def get_track(
 ):
     row = services.vehicle_row(session, vehicle_id)
     ensure_fleet_access(ctx, row)
-    window_start, window_end = services.resolve_window(start, end, required=False)
+    window_start, window_end = services.resolve_window_naive(start, end)
     return services.track(session, vehicle_id, window_start, window_end, downsample)

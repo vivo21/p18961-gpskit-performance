@@ -24,7 +24,7 @@ def export_trajectory(
 ):
     row = services.vehicle_row(session, vehicle_id)
     ensure_fleet_access(ctx, row)
-    window_start, window_end = services.resolve_window(start, end, required=True)
+    window_start, window_end = services.resolve_window_naive(start, end)
     rows = (
         session.execute(
             text(
