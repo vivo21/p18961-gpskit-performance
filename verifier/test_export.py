@@ -1,6 +1,12 @@
-"""流式导出（3 例）：10 万点行数一致、内存峰值有界、超过上限拒绝。"""
+"""流式导出（3 例）：10 万点行数一致、内存峰值有界、超过上限拒绝且缺窗口 422。
+
+- 行数与超限两例通过真实 HTTP（uvicorn 子进程）验证；
+- 内存峰值一例在判分器进程内用公开 ASGI 入口 `app.main:app` 的 TestClient 复现，
+  以便用 tracemalloc 测量 10 万点导出期间 Python 堆峰值（进程外 HTTP 客户端测不到服务端堆）。
+"""
 from __future__ import annotations
 
+import json
 import tracemalloc
 from datetime import datetime, timezone
 
@@ -19,6 +25,17 @@ END_7D = "2026-01-08T00:00:00Z"
 
 def _url(vehicle_id: int = 1) -> str:
     return f"/api/vehicles/{vehicle_id}/trajectory/export"
+
+
+def _error_body(response, status: int, code: str) -> dict:
+    assert response.status_code == status, (
+        f"期望 HTTP {status}，实际 {response.status_code}: {response.text[:300]}"
+    )
+    body = response.json()
+    assert body.get("error", {}).get("code") == code, (
+        f"期望错误码 {code}，实际 {body.get('error', {}).get('code')}: {body}"
+    )
+    return body
 
 
 def test_export_100k_rows_line_count(client_scale):
@@ -44,33 +61,36 @@ def test_export_100k_rows_line_count(client_scale):
     assert last is not None and '"id":100000,' in last.replace(" ", ""), f"末行应为 id=100000 的点：{last[:120]}"
 
 
-def test_export_memory_peak_is_bounded(client_scale):
-    # 预热：初始化引擎/连接池，避免把首次连接开销计入峰值
-    with client_scale.stream(
-        "GET",
-        _url(),
-        params={"start": START, "end": "2026-01-01T00:10:00Z"},
-        headers=auth_headers(ADMIN_KEY),
-    ) as warm:
-        assert warm.status_code == 200, warm.read().decode("utf-8", "replace")[:200]
-        for _ in warm.iter_lines():
-            pass
+def test_export_memory_peak_is_bounded(inproc_scale_app):
+    from fastapi.testclient import TestClient
 
-    tracemalloc.start()
-    lines = 0
-    try:
-        with client_scale.stream(
+    with TestClient(inproc_scale_app) as client:
+        # 预热：初始化引擎/连接池，避免把首次连接开销计入峰值
+        with client.stream(
             "GET",
             _url(),
-            params={"start": START, "end": END_100K},
+            params={"start": START, "end": "2026-01-01T00:10:00Z"},
             headers=auth_headers(ADMIN_KEY),
-        ) as response:
-            assert response.status_code == 200, response.read().decode("utf-8", "replace")[:300]
-            for chunk in response.iter_raw():
-                lines += chunk.count(b"\n")
-        _current, peak = tracemalloc.get_traced_memory()
-    finally:
-        tracemalloc.stop()
+        ) as warm:
+            assert warm.status_code == 200, warm.read().decode("utf-8", "replace")[:200]
+            for _ in warm.iter_lines():
+                pass
+
+        tracemalloc.start()
+        lines = 0
+        try:
+            with client.stream(
+                "GET",
+                _url(),
+                params={"start": START, "end": END_100K},
+                headers=auth_headers(ADMIN_KEY),
+            ) as response:
+                assert response.status_code == 200, response.read().decode("utf-8", "replace")[:300]
+                for chunk in response.iter_raw():
+                    lines += chunk.count(b"\n")
+            _current, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
     assert lines == 100_000, f"流式导出应消费 100,000 行，实际 {lines}"
     budget_mib = EXPORT_MEMORY_BUDGET_BYTES / 1024 / 1024
     assert peak < EXPORT_MEMORY_BUDGET_BYTES, (
@@ -80,21 +100,29 @@ def test_export_memory_peak_is_bounded(client_scale):
 
 
 def test_export_over_limit_rejected(client_scale):
+    headers = auth_headers(ADMIN_KEY)
+    # TASK §3.4：/export 的 start、end 必须同时提供，缺任一 → 422 INVALID_WINDOW。
+    for params in ({}, {"start": START}, {"end": END_100K}):
+        with client_scale.stream("GET", _url(), params=params, headers=headers) as missing:
+            status = missing.status_code
+            body_text = missing.read().decode("utf-8", "replace")
+        assert status == 422, (
+            f"/export 缺少 start/end（params={params}）应返回 422 INVALID_WINDOW，实际 {status}: {body_text[:200]}"
+        )
+        body = json.loads(body_text)
+        assert body.get("error", {}).get("code") == "INVALID_WINDOW", body
+
     with client_scale.stream(
         "GET",
         _url(),
         params={"start": START, "end": END_7D},
-        headers=auth_headers(ADMIN_KEY),
+        headers=headers,
     ) as response:
         status = response.status_code
-        if status == 200:
-            response.read()
-        body_text = response.read().decode("utf-8", "replace") if status != 200 else ""
+        body_text = response.read().decode("utf-8", "replace")
     assert status in (413, 422), (
         f"7 天窗口有 120,961 个点，超过 100,000 上限应被拒绝（413/422），实际 {status}"
     )
-    import json
-
     body = json.loads(body_text)
     assert body.get("error", {}).get("code") == "EXPORT_LIMIT_EXCEEDED", body
     assert "limit" in body.get("error", {}).get("details", {}) or "100000" in body_text, body

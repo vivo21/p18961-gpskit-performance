@@ -128,9 +128,9 @@ gpskit/frontend/e2e/           可见 Playwright 1 例
 
 ## 5. 性能与判定口径（32 例 = 7 组）
 
-判分器在独立数据库上执行，**不绑定 CSS 类名、内部函数名或索引名**，只检查 HTTP 契约、表结构、执行计划与量测结果。允许并接受两种存储方案：
+判分器在独立数据库上执行，**不绑定 CSS 类名、内部函数名、模块名、索引名或分区子表名**，只检查 HTTP 契约、表结构、执行计划、目录事实与量测结果。判分器以独立 `uvicorn app.main:app` 子进程 + 公开环境变量 `GPSKIT_DATABASE_URL` 启动被测应用（纯 HTTP 调用，不导入 `app.db` 等内部模块）；查询次数/表访问用 PostgreSQL 表统计（`pg_stat_user_tables` 的扫描增量）度量，不依赖被测实现使用 SQLAlchemy 事件或特定驱动（原生 psycopg 亦可）。允许并接受两种存储方案：
 
-- 方案 A（参考解）：`trajectory_points` 按月 RANGE 原生分区，每个分区 `(vehicle_id, ts, id)` 复合索引，日汇总表增量重算。
+- 方案 A（参考解）：`trajectory_points` 按月 RANGE 原生分区，每个分区 `(vehicle_id, ts, id)` 复合索引（建在父表上的分区索引自动下发子分区，或在每个叶子分区上各自建等效复合索引，两种层级都接受；子分区名不限定），日汇总表增量重算。
 - 方案 B（第二正确实现）：单表 + `ts` 的 BRIN 索引 + `(vehicle_id, ts, id)` 复合 B-tree，日汇总表增量重算（实现 SQL 可不同）。
 - 仅建普通大索引（既不分月、也没有 BRIN）不算完成月裁剪。
 
@@ -138,13 +138,13 @@ gpskit/frontend/e2e/           可见 Playwright 1 例
 
 | 组 | 例数 | 用例 |
 |---|---|---|
-| 分区与索引 | 6 | 按月分区存在且范围正确（或单表 BRIN + 复合索引等效）；时间窗查询按 2026-03 月裁剪；`(vehicle_id, ts)` 复合索引被命中；大表窄窗无全表扫描（buffers < 4000 页）；跨月查询结果完整（151 点）；分区维护脚本幂等（2026-07..09 重复执行） |
-| 轨迹查询 | 5 | 缺 start/end → 422 INVALID_WINDOW；`/track` 缺省 24 小时；>7 天 → 422 WINDOW_TOO_LARGE；键集分页 151 点/limit 37 无重无漏 5 页；深页（第 30 页后，limit=100）每页与 5 次中位数 ≤ 0.30 秒且返回第 3001..3100 点 |
-| 最新位置 | 4 | 车辆列表仅 1 条 SELECT；上报后最新位置正确且 online=true；200 辆车列表 1 条 SELECT（无 N+1）且 total=2000；无位置或超过 300 秒显示离线 |
+| 分区与索引 | 6 | 按月分区存在且范围正确（或单表 BRIN + 复合索引等效）；时间窗查询的计划只扫描边界覆盖目标月（2026-03-15）的叶子分区（按 `pg_inherits` 与分区边界动态判定，不依赖子分区名）；`(vehicle_id, ts[, id])` 复合索引被计划命中（父表分区索引或每个叶子分区各自的等效复合索引均可）；大表窄窗无全表扫描（buffers < 4000 页）；跨月查询结果完整（151 点）；分区维护脚本幂等（2026-07..09 重复执行） |
+| 轨迹查询 | 5 | 缺 start/end → 422 INVALID_WINDOW；`/track` 只给 start 或只给 end → 422 INVALID_WINDOW；start > end → 422 INVALID_WINDOW；limit=0 / 2001 → 422 VALIDATION_ERROR；`/track` 缺省 24 小时；>7 天 → 422 WINDOW_TOO_LARGE；键集分页 151 点/limit 37 无重无漏 5 页；非法 cursor → 422 INVALID_CURSOR；深页（第 30 页后，limit=100）每页与 5 次中位数 ≤ 0.30 秒且返回第 3001..3100 点（瞬时抖动时同页重试一次；中位数超预算时再取一组 5 次，两组取较小者） |
+| 最新位置 | 4 | 车辆列表不扫描 `trajectory_points` 且对 `vehicles`/`vehicle_latest_positions` 的表扫描次数 ≤ 6（PostgreSQL 表统计口径；逐车 N+1 在 9 辆夹具上至少 9 次、在 200 辆规模上约 200 次）；上报后最新位置正确且 online=true，**再上报更早的 ts 不覆盖更新的最新位置**；200 辆车列表无 N+1 且 total=2000；无位置或超过 300 秒显示离线 |
 | 降采样 | 5 | 30 分钟窗口 32 点（= 30+2，首尾正确）；抽稀里程与原始里程误差 ≤2%；5 分钟停留保留 5 个零速代表点；最高速点 88.8（08:22:10）保留；`downsample=false` 返回 181 个原始点 |
-| 日汇总 | 6 | 日里程与明细一致（03-05 16.888888…）；停留秒数（360/0/50）；超速次数（2/0/2）；跨零点归属（120/31 点、区间归属前一日）；增量重算幂等（只改 03-07 时 03-05 的 updated_at 不变）；全量与明细对账且查询不扫 trajectory_points |
-| 导出 | 3 | 10 万点 NDJSON 10 万行且首尾 id 正确；10 万点进程内存峰值 < 40 MiB；7 天 120,961 点超限拒绝（413 EXPORT_LIMIT_EXCEEDED） |
-| 回归 | 3 | 权限隔离（401/403/车队 404 与列表过滤）；非法车辆 404；错误结构统一（无顶层 detail） |
+| 日汇总 | 6 | 日里程与明细一致（03-05 16.888888…）；停留秒数（360/0/50）；超速次数（2/0/2）；跨零点归属（120/31 点、区间归属前一日）；增量重算幂等（只改 03-07 时 03-05 的 updated_at 不变）；全量与明细对账且查询不扫 `trajectory_points`、必须读取 `daily_vehicle_stats`，并覆盖 §3.2 边界夹具（间隔 900 秒计入、901 秒不计；停留 2.9 km/h 计入、3.0 km/h 不计；超速 80.0 km/h 不计、80.1 km/h 计入） |
+| 导出 | 3 | 10 万点 NDJSON 10 万行且首尾 id 正确；10 万点进程内存峰值 < 40 MiB；7 天 120,961 点超限拒绝（413 EXPORT_LIMIT_EXCEEDED）；缺 start/end（含只给一端）→ 422 INVALID_WINDOW |
+| 回归 | 3 | 权限隔离（401/403、viewer 调写接口含 summary/recompute → 403 FORBIDDEN、车队密钥越权访问详情/trajectory/track/summary/export → 404 VEHICLE_NOT_FOUND 与列表过滤）；非法车辆 404；错误结构统一（无顶层 detail） |
 
 ### 5.1 规模数据（`seed_gps.py`）
 
@@ -152,14 +152,14 @@ gpskit/frontend/e2e/           可见 Playwright 1 例
 
 ### 5.2 判分库
 
-`verifier/` 每次运行创建两个临时库（运行结束自动删除）：字面夹具库（9 辆车、550 个点，含跨月、跨本地零点、停留、超速、88.8 km/h 最高速等）与规模库（运行 `seed_gps.py` 灌入 31,283,100 点；也可用 `GPSKIT_SCALE_DSN` 复用已灌好的规模库）。夹具与期望值全部是字面常量或独立 Python oracle（`verifier/support.py`），不导入被测实现的查询函数。
+`verifier/` 每次运行创建两个临时库（运行结束自动删除）：字面夹具库（9 辆车、550 个基点；日汇总边界用例随后向车辆 7 直接插入 17 个边界点，仍为 9 辆车，含跨月、跨本地零点、停留、超速、88.8 km/h 最高速等）与规模库（运行 `seed_gps.py` 灌入 31,283,100 点；也可用 `GPSKIT_SCALE_DSN` 复用已灌好的规模库）。夹具与期望值全部是字面常量或独立 Python oracle（`verifier/support.py`），不导入被测实现的查询函数；应用通过独立 `uvicorn app.main:app` 子进程与公开环境变量 `GPSKIT_DATABASE_URL` 启动，判分器只发 HTTP 请求、读 PostgreSQL 目录/统计/EXPLAIN。
 
 ## 6. 验收标准（平台 AC 原文与本题映射）
 
 1. **一道完整的「FastAPI + React·性能优化」题：任务说明、初始 workspace、参考解、verifier 齐全。** → `TASK.md`、`trajectory.md`、`gpskit/`（28 源文件初始工程）、`solution/fix.patch`（→38 源文件参考解）、`verifier/`（10 文件 32 例）。
 2. **环境能独立启动并稳定复现。** → `wheelhouse/` 离线 pip、`alembic upgrade head`、`seed_gps.py`、`uvicorn app.main:app --port 8228`、`vite preview --port 4173`、`run.sh`/`run.ps1`；EVIDENCE.md 的命令与原始输出。
 3. **verifier 由工程师独立设计复核，覆盖功能与回归，含正确性检查，适用时含性能/交互。** → 32 例覆盖功能（422/404/分页/汇总/导出）、回归（权限/错误）与性能（分区裁剪/缓冲页/深页 0.30s/内存 40MiB）；人工复核记录见任务交接 `human-review.json`（本文件不代签）。
-4. **不完整实现与规避测试不通过；不同正确实现均通过。** → 三种规避样本（不分区大索引 / 实时聚合日汇总 / 前端全量点抽稀）均被拦；两种正确实现（月分区 + 日汇总表；单表 + BRIN + 两查询日汇总）均 32/32，且日汇总与抽稀里程逐组一致。
+4. **不完整实现与规避测试不通过；不同正确实现均通过。** → 三种规避样本（不分区大索引 / 实时聚合日汇总 / 前端全量点抽稀）均被拦；四种正确实现（月分区 + 父表分区复合索引；单表 + BRIN + 两查询日汇总；`tp_YYYY_MM` 分区命名 + 每叶子分区独立复合索引；重命名内部函数并改用原生 psycopg 执行列表/汇总）均 32/32，且日汇总与抽稀里程逐组一致。
 5. **附来源与授权说明。** → `SOURCES.md`、`LICENSE`、`THIRD_PARTY_NOTICES.md`；数据全合成，授权覆盖 AI 训练/评测与改写。
 
 ## 7. 复现
