@@ -1,13 +1,15 @@
-"""月份分区维护（优化版：按月 RANGE 分区，DDL 幂等）。"""
+"""规避样本 1 的维护命令：单表 + 一个大 ts 索引；不做月分区，也不建 BRIN。"""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .errors import AppError
+
+BIG_INDEX = "ix_trajectory_big_ts"
 
 
 @dataclass(frozen=True)
@@ -53,25 +55,13 @@ def month_range(start: Month, end: Month) -> list[Month]:
 
 
 def ensure_partitions(session: Session, start: Month, end: Month) -> dict:
-    created: list[str] = []
-    existing: list[str] = []
-    for month in month_range(start, end):
-        name = month.name()
-        present = session.execute(
-            text("SELECT to_regclass(:name) IS NOT NULL"), {"name": f"public.{name}"}
-        ).scalar_one()
-        if present:
-            existing.append(name)
-            continue
-        lower = datetime(month.year, month.month, 1, tzinfo=timezone.utc)
-        upper = datetime.combine(month.next_first_day(), datetime.min.time(), tzinfo=timezone.utc)
-        sql = (
-            f'CREATE TABLE IF NOT EXISTS {name} PARTITION OF trajectory_points '
-            f"FOR VALUES FROM ('{lower.isoformat()}') TO ('{upper.isoformat()}')"
-        )
-        session.execute(text(sql))
-        created.append(name)
-    return {"engine": "monthly-partitions", "created": created, "existing": existing}
+    session.execute(text(f"CREATE INDEX IF NOT EXISTS {BIG_INDEX} ON trajectory_points (ts)"))
+    return {
+        "engine": "single-table-big-index",
+        "created": [],
+        "existing": [BIG_INDEX],
+        "months_covered": [m.name() for m in month_range(start, end)],
+    }
 
 
 def maintain(session: Session, start: Month, end: Month) -> dict:
