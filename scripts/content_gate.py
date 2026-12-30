@@ -1,4 +1,4 @@
-"""Content gate for the GridLens benchmark package.
+"""Content gate for the gpskit benchmark package.
 
 Scans every git-tracked file for:
   * the exact local ClawHunt API key value (read from the credentials file, never printed);
@@ -43,6 +43,13 @@ LOCAL_PATH_PATTERNS = {
     "dsh_runtime": re.compile(r"D:\\Software\\DSH"),
     "dsh_runtime_fwd": re.compile(r"D:/Software/DSH"),
     "local_user_hzj": re.compile(r"\bHzj\b"),
+    # JSON/repr 转义后的路径（文本中出现两个及以上连续反斜杠，例如 D:\\ClawHunt\\...）。
+    "windows_drive_path_escaped": re.compile(
+        r"[A-Za-z]:\\\\+(?:Users|ClawHunt|Strata|Software|pgsql|gh_cli|toolchains|WorkBuddy|workbuddy)"
+    ),
+    "windows_unc_or_escaped_any": re.compile(
+        r"[A-Za-z]:\\\\+[A-Za-z0-9_.-]+\\\\+[A-Za-z0-9_.-]+"
+    ),
 }
 
 FORBIDDEN_WORDS = {
