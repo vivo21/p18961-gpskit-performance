@@ -1,0 +1,1463 @@
+diff --git a/gpskit/backend/app/cursors.py b/gpskit/backend/app/cursors.py
+new file mode 100644
+index 0000000..fecd3af
+--- /dev/null
++++ b/gpskit/backend/app/cursors.py
+@@ -0,0 +1,23 @@
++"""键集分页游标（对客户端不透明，服务端严格校验）。"""
++from __future__ import annotations
++
++import base64
++from datetime import datetime, timezone
++
++from .errors import AppError
++
++
++def encode_cursor(ts: datetime, point_id: int) -> str:
++    raw = f"{int(round(ts.timestamp() * 1_000_000))}:{int(point_id)}"
++    return base64.urlsafe_b64encode(raw.encode("ascii")).decode("ascii").rstrip("=")
++
++
++def decode_cursor(value: str) -> tuple[datetime, int]:
++    try:
++        padded = value + "=" * (-len(value) % 4)
++        raw = base64.urlsafe_b64decode(padded.encode("ascii")).decode("ascii")
++        micros_text, id_text = raw.split(":", 1)
++        ts = datetime.fromtimestamp(int(micros_text) / 1_000_000, tz=timezone.utc)
++        return ts, int(id_text)
++    except Exception as exc:  # noqa: BLE001
++        raise AppError("INVALID_CURSOR", "分页游标不合法", 422) from exc
+diff --git a/gpskit/backend/app/downsample.py b/gpskit/backend/app/downsample.py
+new file mode 100644
+index 0000000..308ad2d
+--- /dev/null
++++ b/gpskit/backend/app/downsample.py
+@@ -0,0 +1,46 @@
++"""服务端 1 分钟抽稀与里程计算。
++
++规则（TASK §4）：窗口 [start, end] 内，输出首个原始点、每个完整 1 分钟桶
++[start+k*60s, start+(k+1)*60s) 中速度最大的点（并列取最早）、最后一个原始点；
++与首/末点重复时去重。桶数 M = floor((end-start)/60s)。
++"""
++from __future__ import annotations
++
++from datetime import datetime
++from typing import Any
++
++from .services import haversine_km
++
++
++def downsample_points(points: list[dict[str, Any]], start: datetime, end: datetime) -> list[dict[str, Any]]:
++    if len(points) <= 2:
++        return list(points)
++    window_seconds = (end - start).total_seconds()
++    buckets = int(window_seconds // 60)
++    if buckets <= 0:
++        return [points[0], points[-1]]
++    representatives: dict[int, dict[str, Any]] = {}
++    for point in points:
++        offset = (datetime.fromisoformat(point["ts"].replace("Z", "+00:00")) - start).total_seconds()
++        if offset < 0 or offset >= buckets * 60:
++            continue
++        index = int(offset // 60)
++        current = representatives.get(index)
++        if current is None or point["speed_kmh"] > current["speed_kmh"]:
++            representatives[index] = point
++    result: list[dict[str, Any]] = [points[0]]
++    seen = {points[0]["id"]}
++    for index in sorted(representatives):
++        point = representatives[index]
++        if point["id"] not in seen:
++            result.append(point)
++            seen.add(point["id"])
++    if points[-1]["id"] not in seen:
++        result.append(points[-1])
++    return result
++
++
++def mileage_km(points: list[dict[str, Any]]) -> float:
++    return sum(
++        haversine_km(a["lat"], a["lon"], b["lat"], b["lon"]) for a, b in zip(points, points[1:])
++    )
+diff --git a/gpskit/backend/app/partitioning.py b/gpskit/backend/app/partitioning.py
+index 741a983..4b8c41d 100644
+--- a/gpskit/backend/app/partitioning.py
++++ b/gpskit/backend/app/partitioning.py
+@@ -1,9 +1,10 @@
+-"""月份分区维护（初始实现尚未做分区）。"""
++"""月份分区维护（优化版：按月 RANGE 分区，DDL 幂等）。"""
+ from __future__ import annotations
+ 
+ from dataclasses import dataclass
+-from datetime import date
++from datetime import date, datetime, timezone
+ 
++from sqlalchemy import text
+ from sqlalchemy.orm import Session
+ 
+ from .errors import AppError
+@@ -52,8 +53,28 @@ def month_range(start: Month, end: Month) -> list[Month]:
+ 
+ 
+ def ensure_partitions(session: Session, start: Month, end: Month) -> dict:
+-    return {"created": [], "existing": [], "months": [m.name() for m in month_range(start, end)]}
++    created: list[str] = []
++    existing: list[str] = []
++    for month in month_range(start, end):
++        name = month.name()
++        present = session.execute(
++            text("SELECT to_regclass(:name) IS NOT NULL"), {"name": f"public.{name}"}
++        ).scalar_one()
++        if present:
++            existing.append(name)
++            continue
++        lower = datetime(month.year, month.month, 1, tzinfo=timezone.utc)
++        upper = datetime.combine(month.next_first_day(), datetime.min.time(), tzinfo=timezone.utc)
++        sql = (
++            f'CREATE TABLE IF NOT EXISTS {name} PARTITION OF trajectory_points '
++            f"FOR VALUES FROM ('{lower.isoformat()}') TO ('{upper.isoformat()}')"
++        )
++        session.execute(text(sql))
++        created.append(name)
++    return {"engine": "monthly-partitions", "created": created, "existing": existing}
+ 
+ 
+ def maintain(session: Session, start: Month, end: Month) -> dict:
+-    raise AppError("NOT_IMPLEMENTED", "月份分区维护尚未实现", 501)
++    result = ensure_partitions(session, start, end)
++    session.commit()
++    return result
+diff --git a/gpskit/backend/app/query_export.py b/gpskit/backend/app/query_export.py
+new file mode 100644
+index 0000000..b9c7918
+--- /dev/null
++++ b/gpskit/backend/app/query_export.py
+@@ -0,0 +1,51 @@
++"""流式轨迹导出：先用索引统计行数，再以服务端游标分批产出 NDJSON。"""
++from __future__ import annotations
++
++import json
++from datetime import datetime
++from typing import Any, Iterator
++
++from sqlalchemy import text
++from sqlalchemy.orm import Session
++
++from .services import iso
++
++
++def count_export_rows(session: Session, vehicle_id: int, start: datetime, end: datetime) -> int:
++    return int(
++        session.execute(
++            text(
++                "SELECT count(*) FROM trajectory_points "
++                "WHERE vehicle_id = :vid AND ts >= :start AND ts <= :end"
++            ),
++            {"vid": vehicle_id, "start": start, "end": end},
++        ).scalar_one()
++    )
++
++
++def iter_export_lines(
++    session: Session, vehicle_id: int, start: datetime, end: datetime, batch_size: int = 1000
++) -> Iterator[bytes]:
++    result = session.execute(
++        text(
++            "SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points "
++            "WHERE vehicle_id = :vid AND ts >= :start AND ts <= :end ORDER BY ts, id"
++        ),
++        {"vid": vehicle_id, "start": start, "end": end},
++        execution_options={"stream_results": True, "yield_per": batch_size},
++    )
++    for row in result:
++        line = json.dumps(
++            {
++                "id": int(row[0]),
++                "ts": iso(row[1]),
++                "lat": float(row[2]),
++                "lon": float(row[3]),
++                "speed_kmh": float(row[4]),
++                "heading": None if row[5] is None else float(row[5]),
++                "mileage_km": None if row[6] is None else float(row[6]),
++            },
++            ensure_ascii=False,
++            separators=(",", ":"),
++        )
++        yield (line + "\n").encode("utf-8")
+diff --git a/gpskit/backend/app/query_latest.py b/gpskit/backend/app/query_latest.py
+new file mode 100644
+index 0000000..b8b3aab
+--- /dev/null
++++ b/gpskit/backend/app/query_latest.py
+@@ -0,0 +1,166 @@
++"""车辆列表单查询与最新位置 upsert。"""
++from __future__ import annotations
++
++from typing import Any
++
++from sqlalchemy import text
++from sqlalchemy.orm import Session
++
++from .config import get_settings
++from .errors import AppError
++from .services import iso, point_dict, vehicle_row
++
++
++def _latest_dict(ts: Any, lat: Any, lon: Any, speed: Any) -> dict[str, Any] | None:
++    if ts is None:
++        return None
++    return {"ts": iso(ts), "lat": float(lat), "lon": float(lon), "speed_kmh": float(speed)}
++
++
++def list_vehicles(session: Session, *, fleet: str, limit: int, offset: int) -> dict[str, Any]:
++    settings = get_settings()
++    rows = (
++        session.execute(
++            text(
++                """
++                SELECT v.id, v.plate_no, v.driver_name, v.fleet, v.model,
++                       lp.ts AS latest_ts, lp.lat, lp.lon, lp.speed_kmh,
++                       (lp.ts IS NOT NULL AND lp.ts >= now() - (:offline * interval '1 second')) AS online,
++                       count(*) OVER() AS total
++                FROM vehicles v
++                LEFT JOIN vehicle_latest_positions lp ON lp.vehicle_id = v.id
++                WHERE (:fleet = '*' OR v.fleet = :fleet)
++                ORDER BY v.id
++                LIMIT :limit OFFSET :offset
++                """
++            ),
++            {
++                "fleet": fleet,
++                "limit": limit,
++                "offset": offset,
++                "offline": settings.offline_after_seconds,
++            },
++        )
++        .mappings()
++        .all()
++    )
++    items = [
++        {
++            "id": int(row["id"]),
++            "plate_no": row["plate_no"],
++            "driver_name": row["driver_name"],
++            "fleet": row["fleet"],
++            "model": row["model"],
++            "online": bool(row["online"]),
++            "latest": _latest_dict(row["latest_ts"], row["lat"], row["lon"], row["speed_kmh"]),
++        }
++        for row in rows
++    ]
++    total = int(rows[0]["total"]) if rows else 0
++    return {"items": items, "total": total, "limit": limit, "offset": offset}
++
++
++def vehicle_detail(session: Session, vehicle_id: int) -> dict[str, Any]:
++    settings = get_settings()
++    row = (
++        session.execute(
++            text(
++                """
++                SELECT v.id, v.plate_no, v.driver_name, v.driver_phone, v.fleet, v.model,
++                       lp.ts AS latest_ts, lp.lat, lp.lon, lp.speed_kmh,
++                       (lp.ts IS NOT NULL AND lp.ts >= now() - (:offline * interval '1 second')) AS online
++                FROM vehicles v
++                LEFT JOIN vehicle_latest_positions lp ON lp.vehicle_id = v.id
++                WHERE v.id = :vid
++                """
++            ),
++            {"vid": vehicle_id, "offline": settings.offline_after_seconds},
++        )
++        .mappings()
++        .first()
++    )
++    if row is None:
++        raise AppError("VEHICLE_NOT_FOUND", "车辆不存在", 404)
++    return {
++        "id": int(row["id"]),
++        "plate_no": row["plate_no"],
++        "driver_name": row["driver_name"],
++        "driver_phone": row["driver_phone"],
++        "fleet": row["fleet"],
++        "model": row["model"],
++        "online": bool(row["online"]),
++        "latest": _latest_dict(row["latest_ts"], row["lat"], row["lon"], row["speed_kmh"]),
++    }
++
++
++def report_location(session: Session, vehicle_id: int, payload: Any) -> dict[str, Any]:
++    vehicle_row(session, vehicle_id)
++    inserted = (
++        session.execute(
++            text(
++                "INSERT INTO trajectory_points (vehicle_id, ts, lat, lon, speed_kmh, heading, mileage_km) "
++                "VALUES (:vid, :ts, :lat, :lon, :speed, :heading, :mileage) "
++                "RETURNING id, ts, lat, lon, speed_kmh, heading, mileage_km"
++            ),
++            {
++                "vid": vehicle_id,
++                "ts": payload.ts,
++                "lat": payload.lat,
++                "lon": payload.lon,
++                "speed": payload.speed_kmh,
++                "heading": payload.heading,
++                "mileage": payload.mileage_km,
++            },
++        )
++        .mappings()
++        .one()
++    )
++    session.execute(
++        text(
++            "INSERT INTO vehicle_latest_positions (vehicle_id, ts, lat, lon, speed_kmh, updated_at) "
++            "VALUES (:vid, :ts, :lat, :lon, :speed, now()) "
++            "ON CONFLICT (vehicle_id) DO UPDATE SET ts = EXCLUDED.ts, lat = EXCLUDED.lat, "
++            "lon = EXCLUDED.lon, speed_kmh = EXCLUDED.speed_kmh, updated_at = now() "
++            "WHERE EXCLUDED.ts >= vehicle_latest_positions.ts"
++        ),
++        {
++            "vid": vehicle_id,
++            "ts": payload.ts,
++            "lat": payload.lat,
++            "lon": payload.lon,
++            "speed": payload.speed_kmh,
++        },
++    )
++    session.commit()
++    latest = (
++        session.execute(
++            text(
++                "SELECT ts, lat, lon, speed_kmh FROM vehicle_latest_positions WHERE vehicle_id = :vid"
++            ),
++            {"vid": vehicle_id},
++        )
++        .mappings()
++        .first()
++    )
++    settings = get_settings()
++    online = False
++    if latest is not None:
++        online = (
++            session.execute(
++                text(
++                    "SELECT (:ts >= now() - (:offline * interval '1 second'))"
++                ),
++                {"ts": latest["ts"], "offline": settings.offline_after_seconds},
++            ).scalar_one()
++        )
++    return {
++        "vehicle_id": vehicle_id,
++        "point": point_dict(inserted),
++        "latest": _latest_dict(
++            latest["ts"] if latest else None,
++            latest["lat"] if latest else None,
++            latest["lon"] if latest else None,
++            latest["speed_kmh"] if latest else None,
++        ),
++        "online": bool(online),
++    }
+diff --git a/gpskit/backend/app/query_summary.py b/gpskit/backend/app/query_summary.py
+new file mode 100644
+index 0000000..19ae50c
+--- /dev/null
++++ b/gpskit/backend/app/query_summary.py
+@@ -0,0 +1,171 @@
++"""按车按日日汇总：持久化表查询 + 只重算受影响日期的增量重算。"""
++from __future__ import annotations
++
++from datetime import date, datetime
++from typing import Any
++
++from sqlalchemy import text
++from sqlalchemy.orm import Session
++
++from .config import get_settings
++from .services import iso
++
++_RECOMPUTE_SQL = """
++WITH src AS (
++    SELECT vehicle_id, id, ts, lat, lon, speed_kmh,
++           lag(ts) OVER w AS prev_ts,
++           lag(lat) OVER w AS prev_lat,
++           lag(lon) OVER w AS prev_lon,
++           lag(speed_kmh) OVER w AS prev_speed
++    FROM trajectory_points
++    WHERE (CAST(:vid AS integer) IS NULL OR vehicle_id = :vid)
++      AND ts >= (CAST(:from_date AS timestamp) AT TIME ZONE :tz) - make_interval(secs => :max_gap)
++      AND ts < ((CAST(:to_date AS date) + 1)::timestamp AT TIME ZONE :tz) + make_interval(secs => :max_gap)
++    WINDOW w AS (PARTITION BY vehicle_id ORDER BY ts, id)
++), calc AS (
++    SELECT vehicle_id, ts, speed_kmh,
++           (ts AT TIME ZONE :tz)::date AS pt_date,
++           (prev_ts AT TIME ZONE :tz)::date AS prev_date,
++           CASE WHEN prev_ts IS NOT NULL
++                     AND extract(epoch FROM ts - prev_ts) <= :max_gap
++                THEN 6371.0088 * 2 * asin(sqrt(
++                         power(sin(radians((lat - prev_lat) / 2)), 2) +
++                         cos(radians(prev_lat)) * cos(radians(lat)) *
++                         power(sin(radians((lon - prev_lon) / 2)), 2)))
++                ELSE 0 END AS dist_km,
++           CASE WHEN prev_ts IS NOT NULL
++                     AND extract(epoch FROM ts - prev_ts) <= :max_gap
++                     AND prev_speed < :stop_v AND speed_kmh < :stop_v
++                THEN extract(epoch FROM ts - prev_ts)::bigint
++                ELSE 0 END AS stop_sec,
++           CASE WHEN speed_kmh > :over_v
++                     AND (prev_ts IS NULL OR prev_speed <= :over_v
++                          OR extract(epoch FROM ts - prev_ts) > :max_gap)
++                THEN 1 ELSE 0 END AS over_start
++    FROM src
++), agg_interval AS (
++    SELECT vehicle_id, prev_date AS d, sum(dist_km) AS distance_km, sum(stop_sec) AS stop_seconds
++    FROM calc WHERE prev_date BETWEEN :from_date AND :to_date
++    GROUP BY vehicle_id, prev_date
++), agg_point AS (
++    SELECT vehicle_id, pt_date AS d, count(*)::bigint AS point_count,
++           max(speed_kmh) AS max_speed_kmh, sum(over_start)::bigint AS overspeed_count
++    FROM calc WHERE pt_date BETWEEN :from_date AND :to_date
++    GROUP BY vehicle_id, pt_date
++), merged AS (
++    SELECT COALESCE(a.vehicle_id, b.vehicle_id) AS vehicle_id,
++           COALESCE(a.d, b.d) AS d,
++           COALESCE(a.distance_km, 0) AS distance_km,
++           COALESCE(a.stop_seconds, 0)::bigint AS stop_seconds,
++           COALESCE(b.overspeed_count, 0)::bigint AS overspeed_count,
++           COALESCE(b.point_count, 0)::bigint AS point_count,
++           b.max_speed_kmh AS max_speed_kmh
++    FROM agg_interval a
++    FULL OUTER JOIN agg_point b ON a.vehicle_id = b.vehicle_id AND a.d = b.d
++)
++INSERT INTO daily_vehicle_stats
++    (vehicle_id, stat_date, distance_km, stop_seconds, overspeed_count, point_count, max_speed_kmh, updated_at)
++SELECT vehicle_id, d, distance_km, stop_seconds, overspeed_count, point_count, max_speed_kmh, now()
++FROM merged
++ON CONFLICT (vehicle_id, stat_date) DO UPDATE SET
++    distance_km = EXCLUDED.distance_km,
++    stop_seconds = EXCLUDED.stop_seconds,
++    overspeed_count = EXCLUDED.overspeed_count,
++    point_count = EXCLUDED.point_count,
++    max_speed_kmh = EXCLUDED.max_speed_kmh,
++    updated_at = now()
++"""
++
++
++def _params(vehicle_id: int | None, from_date: date, to_date: date) -> dict[str, Any]:
++    settings = get_settings()
++    return {
++        "vid": vehicle_id,
++        "from_date": from_date,
++        "to_date": to_date,
++        "tz": settings.tz_name,
++        "max_gap": settings.max_interval_seconds,
++        "stop_v": settings.stop_speed_kmh,
++        "over_v": settings.overspeed_kmh,
++    }
++
++
++def recompute_daily_stats(
++    session: Session, vehicle_id: int, from_date: date, to_date: date
++) -> dict[str, Any]:
++    params = _params(vehicle_id, from_date, to_date)
++    session.execute(
++        text(
++            "DELETE FROM daily_vehicle_stats WHERE vehicle_id = :vid "
++            "AND stat_date BETWEEN :from_date AND :to_date"
++        ),
++        {"vid": vehicle_id, "from_date": from_date, "to_date": to_date},
++    )
++    result = session.execute(text(_RECOMPUTE_SQL), params)
++    session.commit()
++    dates = [
++        row[0].isoformat()
++        for row in session.execute(
++            text(
++                "SELECT stat_date FROM daily_vehicle_stats WHERE vehicle_id = :vid "
++                "AND stat_date BETWEEN :from_date AND :to_date ORDER BY stat_date"
++            ),
++            {"vid": vehicle_id, "from_date": from_date, "to_date": to_date},
++        ).all()
++    ]
++    return {
++        "vehicle_id": vehicle_id,
++        "from_date": from_date.isoformat(),
++        "to_date": to_date.isoformat(),
++        "rows": int(result.rowcount or 0),
++        "dates": dates,
++    }
++
++
++def recompute_all_daily_stats(session: Session, from_date: date, to_date: date) -> int:
++    params = _params(None, from_date, to_date)
++    session.execute(
++        text(
++            "DELETE FROM daily_vehicle_stats WHERE stat_date BETWEEN :from_date AND :to_date"
++        ),
++        {"from_date": from_date, "to_date": to_date},
++    )
++    result = session.execute(text(_RECOMPUTE_SQL), params)
++    session.commit()
++    return int(result.rowcount or 0)
++
++
++def get_daily_stats(
++    session: Session, vehicle_id: int, from_date: date, to_date: date
++) -> dict[str, Any]:
++    rows = (
++        session.execute(
++            text(
++                "SELECT stat_date, distance_km, stop_seconds, overspeed_count, point_count, "
++                "max_speed_kmh, updated_at FROM daily_vehicle_stats "
++                "WHERE vehicle_id = :vid AND stat_date BETWEEN :from_date AND :to_date "
++                "ORDER BY stat_date"
++            ),
++            {"vid": vehicle_id, "from_date": from_date, "to_date": to_date},
++        )
++        .mappings()
++        .all()
++    )
++    days = [
++        {
++            "stat_date": row["stat_date"].isoformat(),
++            "distance_km": float(row["distance_km"]),
++            "stop_seconds": int(row["stop_seconds"]),
++            "overspeed_count": int(row["overspeed_count"]),
++            "point_count": int(row["point_count"]),
++            "max_speed_kmh": None if row["max_speed_kmh"] is None else float(row["max_speed_kmh"]),
++            "updated_at": iso(row["updated_at"]),
++        }
++        for row in rows
++    ]
++    return {
++        "vehicle_id": vehicle_id,
++        "from_date": from_date.isoformat(),
++        "to_date": to_date.isoformat(),
++        "days": days,
++    }
+diff --git a/gpskit/backend/app/query_trajectory.py b/gpskit/backend/app/query_trajectory.py
+new file mode 100644
+index 0000000..ef406cd
+--- /dev/null
++++ b/gpskit/backend/app/query_trajectory.py
+@@ -0,0 +1,83 @@
++"""键集分页轨迹查询与服务端抽稀。"""
++from __future__ import annotations
++
++from datetime import datetime
++from typing import Any
++
++from sqlalchemy import text
++from sqlalchemy.orm import Session
++
++from .cursors import decode_cursor, encode_cursor
++from .downsample import downsample_points
++from .services import iso, point_dict
++
++
++def _fetch_rows(
++    session: Session,
++    vehicle_id: int,
++    start: datetime,
++    end: datetime,
++    cursor: tuple[datetime, int] | None,
++    limit: int,
++) -> list[Any]:
++    sql = (
++        "SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points "
++        "WHERE vehicle_id = :vid AND ts >= :start AND ts <= :end"
++    )
++    params: dict[str, Any] = {"vid": vehicle_id, "start": start, "end": end, "limit": limit}
++    if cursor is not None:
++        sql += " AND (ts > :cts OR (ts = :cts AND id > :cid))"
++        params["cts"], params["cid"] = cursor
++    sql += " ORDER BY ts, id LIMIT :limit"
++    return session.execute(text(sql), params).mappings().all()
++
++
++def trajectory_page(
++    session: Session,
++    vehicle_id: int,
++    start: datetime,
++    end: datetime,
++    cursor: str | None,
++    limit: int,
++    downsample: bool,
++) -> dict[str, Any]:
++    decoded = decode_cursor(cursor) if cursor else None
++    rows = _fetch_rows(session, vehicle_id, start, end, decoded, limit + 1)
++    has_more = len(rows) > limit
++    rows = rows[:limit]
++    next_cursor = None
++    if has_more and rows:
++        next_cursor = encode_cursor(rows[-1]["ts"], int(rows[-1]["id"]))
++    points = [point_dict(row) for row in rows]
++    if downsample:
++        points = downsample_points(points, start, end)
++    return {
++        "vehicle_id": vehicle_id,
++        "start": iso(start),
++        "end": iso(end),
++        "limit": limit,
++        "downsampled": bool(downsample),
++        "points": points,
++        "next_cursor": next_cursor,
++    }
++
++
++def track(
++    session: Session,
++    vehicle_id: int,
++    start: datetime,
++    end: datetime,
++    downsample: bool,
++) -> dict[str, Any]:
++    rows = _fetch_rows(session, vehicle_id, start, end, None, 10_000_000)
++    points = [point_dict(row) for row in rows]
++    if downsample:
++        points = downsample_points(points, start, end)
++    return {
++        "vehicle_id": vehicle_id,
++        "start": iso(start),
++        "end": iso(end),
++        "downsampled": bool(downsample),
++        "count": len(points),
++        "points": points,
++    }
+diff --git a/gpskit/backend/app/routes_export.py b/gpskit/backend/app/routes_export.py
+index a22435b..60571ac 100644
+--- a/gpskit/backend/app/routes_export.py
++++ b/gpskit/backend/app/routes_export.py
+@@ -1,15 +1,15 @@
+-"""轨迹导出（NDJSON）。"""
++"""轨迹导出（优化版：先统计行数并按上限拒绝，再以服务端游标流式输出）。"""
+ from __future__ import annotations
+ 
+-import json
+-
+-from fastapi import APIRouter, Depends, Query, Response
+-from sqlalchemy import text
++from fastapi import APIRouter, Depends, Query
++from fastapi.responses import StreamingResponse
+ from sqlalchemy.orm import Session
+ 
+-from . import services
++from . import query_export, services
++from .config import get_settings
+ from .db import get_session
+ from .deps import AuthContext, ensure_fleet_access, require_key
++from .errors import AppError
+ 
+ router = APIRouter(prefix="/api/vehicles", tags=["export"])
+ 
+@@ -24,38 +24,18 @@ def export_trajectory(
+ ):
+     row = services.vehicle_row(session, vehicle_id)
+     ensure_fleet_access(ctx, row)
+-    window_start, window_end = services.resolve_window_naive(start, end)
+-    rows = (
+-        session.execute(
+-            text(
+-                "SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points "
+-                "WHERE vehicle_id = :vid AND ts >= :start AND ts <= :end ORDER BY ts, id"
+-            ),
+-            {"vid": vehicle_id, "start": window_start, "end": window_end},
+-        )
+-        .mappings()
+-        .all()
+-    )
+-    lines = []
+-    for r in rows:
+-        lines.append(
+-            json.dumps(
+-                {
+-                    "id": int(r["id"]),
+-                    "ts": services.iso(r["ts"]),
+-                    "lat": float(r["lat"]),
+-                    "lon": float(r["lon"]),
+-                    "speed_kmh": float(r["speed_kmh"]),
+-                    "heading": None if r["heading"] is None else float(r["heading"]),
+-                    "mileage_km": None if r["mileage_km"] is None else float(r["mileage_km"]),
+-                },
+-                ensure_ascii=False,
+-                separators=(",", ":"),
+-            )
++    window_start, window_end = services.resolve_window(start, end, required=True)
++    settings = get_settings()
++    rows = query_export.count_export_rows(session, vehicle_id, window_start, window_end)
++    if rows > settings.export_max_points:
++        raise AppError(
++            "EXPORT_LIMIT_EXCEEDED",
++            f"导出点数 {rows} 超过上限 {settings.export_max_points}，请缩小时间窗",
++            413,
++            {"limit": settings.export_max_points, "rows": rows},
+         )
+-    body = ("\n".join(lines) + ("\n" if lines else "")).encode("utf-8")
+-    return Response(
+-        content=body,
++    return StreamingResponse(
++        query_export.iter_export_lines(session, vehicle_id, window_start, window_end),
+         media_type="application/x-ndjson",
+         headers={"Content-Disposition": f'attachment; filename="trajectory-{vehicle_id}.ndjson"'},
+     )
+diff --git a/gpskit/backend/app/routes_summary.py b/gpskit/backend/app/routes_summary.py
+index fb831d1..8dda807 100644
+--- a/gpskit/backend/app/routes_summary.py
++++ b/gpskit/backend/app/routes_summary.py
+@@ -1,4 +1,4 @@
+-"""按车按日日汇总。"""
++"""按车按日日汇总（优化版：读取持久化表 + 增量重算）。"""
+ from __future__ import annotations
+ 
+ from datetime import date, datetime, timedelta
+@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
+ from fastapi import APIRouter, Depends, Query
+ from sqlalchemy.orm import Session
+ 
+-from . import services
++from . import query_summary, services
+ from .config import get_settings
+ from .db import get_session
+ from .deps import AuthContext, ensure_fleet_access, require_key, require_write
+@@ -40,7 +40,7 @@ def get_summary(
+     row = services.vehicle_row(session, vehicle_id)
+     ensure_fleet_access(ctx, row)
+     start, end = _resolve_dates(from_date, to_date)
+-    return services.summary_naive(session, vehicle_id, start, end)
++    return query_summary.get_daily_stats(session, vehicle_id, start, end)
+ 
+ 
+ @router.post("/{vehicle_id}/summary/recompute")
+@@ -53,5 +53,4 @@ def recompute_summary(
+     row = services.vehicle_row(session, vehicle_id)
+     ensure_fleet_access(ctx, row)
+     start, end = _resolve_dates(payload.from_date, payload.to_date)
+-    # 初始实现：日汇总在查询时实时计算，没有增量重算命令。
+-    raise AppError("NOT_IMPLEMENTED", "日汇总增量重算尚未实现", 501, {"from_date": start.isoformat()})
++    return query_summary.recompute_daily_stats(session, vehicle_id, start, end)
+diff --git a/gpskit/backend/app/routes_trajectory.py b/gpskit/backend/app/routes_trajectory.py
+index a565371..b5c66af 100644
+--- a/gpskit/backend/app/routes_trajectory.py
++++ b/gpskit/backend/app/routes_trajectory.py
+@@ -1,13 +1,14 @@
+-"""轨迹查询与地图抽稀。"""
++"""轨迹查询与地图抽稀（优化版：键集分页 + 服务端 1 分钟抽稀）。"""
+ from __future__ import annotations
+ 
+ from fastapi import APIRouter, Depends, Query
+ from sqlalchemy.orm import Session
+ 
+-from . import services
++from . import query_trajectory, services
+ from .config import get_settings
+ from .db import get_session
+ from .deps import AuthContext, ensure_fleet_access, require_key
++from .errors import AppError
+ 
+ router = APIRouter(prefix="/api/vehicles", tags=["trajectory"])
+ 
+@@ -28,22 +29,10 @@ def get_trajectory(
+     settings = get_settings()
+     effective_limit = limit or settings.trajectory_default_limit
+     if effective_limit > settings.trajectory_max_limit:
+-        from .errors import AppError
+-
+-        raise AppError(
+-            "VALIDATION_ERROR",
+-            f"limit 不能超过 {settings.trajectory_max_limit}",
+-            422,
+-        )
+-    window_start, window_end = services.resolve_window_naive(start, end)
+-    return services.trajectory_page(
+-        session,
+-        vehicle_id,
+-        window_start,
+-        window_end,
+-        cursor,
+-        effective_limit,
+-        downsample,
++        raise AppError("VALIDATION_ERROR", f"limit 不能超过 {settings.trajectory_max_limit}", 422)
++    window_start, window_end = services.resolve_window(start, end, required=True)
++    return query_trajectory.trajectory_page(
++        session, vehicle_id, window_start, window_end, cursor, effective_limit, downsample
+     )
+ 
+ 
+@@ -58,5 +47,5 @@ def get_track(
+ ):
+     row = services.vehicle_row(session, vehicle_id)
+     ensure_fleet_access(ctx, row)
+-    window_start, window_end = services.resolve_window_naive(start, end)
+-    return services.track(session, vehicle_id, window_start, window_end, downsample)
++    window_start, window_end = services.resolve_window(start, end, required=False)
++    return query_trajectory.track(session, vehicle_id, window_start, window_end, downsample)
+diff --git a/gpskit/backend/app/routes_vehicles.py b/gpskit/backend/app/routes_vehicles.py
+index db4f419..7d7ed3d 100644
+--- a/gpskit/backend/app/routes_vehicles.py
++++ b/gpskit/backend/app/routes_vehicles.py
+@@ -1,10 +1,10 @@
+-"""车辆列表、详情与位置上报。"""
++"""车辆列表、详情与位置上报（优化版：列表单查询 + 最新位置 upsert）。"""
+ from __future__ import annotations
+ 
+ from fastapi import APIRouter, Depends, Query
+ from sqlalchemy.orm import Session
+ 
+-from . import services
++from . import query_latest, services
+ from .db import get_session
+ from .deps import AuthContext, ensure_fleet_access, require_key, require_write
+ from .schemas import LocationReport
+@@ -21,7 +21,7 @@ def list_vehicles(
+     session: Session = Depends(get_session),
+ ):
+     effective_fleet = ctx.fleet if ctx.fleet != "*" else (fleet or "*")
+-    return services.list_vehicles(session, fleet=effective_fleet, limit=limit, offset=offset)
++    return query_latest.list_vehicles(session, fleet=effective_fleet, limit=limit, offset=offset)
+ 
+ 
+ @router.get("/{vehicle_id}")
+@@ -32,7 +32,7 @@ def get_vehicle(
+ ):
+     row = services.vehicle_row(session, vehicle_id)
+     ensure_fleet_access(ctx, row)
+-    return services.vehicle_detail(session, vehicle_id)
++    return query_latest.vehicle_detail(session, vehicle_id)
+ 
+ 
+ @router.post("/{vehicle_id}/location", status_code=201)
+@@ -44,4 +44,4 @@ def report_location(
+ ):
+     row = services.vehicle_row(session, vehicle_id)
+     ensure_fleet_access(ctx, row)
+-    return services.report_location(session, vehicle_id, payload)
++    return query_latest.report_location(session, vehicle_id, payload)
+diff --git a/gpskit/backend/migrations/versions/0002_partition_trajectory.py b/gpskit/backend/migrations/versions/0002_partition_trajectory.py
+new file mode 100644
+index 0000000..110d08e
+--- /dev/null
++++ b/gpskit/backend/migrations/versions/0002_partition_trajectory.py
+@@ -0,0 +1,77 @@
++"""把轨迹表改造成按月 RANGE 原生分区并建立 (vehicle_id, ts, id) 复合索引。
++
++Revision ID: 0002_partition_trajectory
++Revises: 0001_initial
++"""
++from __future__ import annotations
++
++from datetime import datetime, timezone
++
++from alembic import op
++
++revision = "0002_partition_trajectory"
++down_revision = "0001_initial"
++branch_labels = None
++depends_on = None
++
++
++def _month_bounds(year: int, month: int) -> tuple[datetime, datetime]:
++    lower = datetime(year, month, 1, tzinfo=timezone.utc)
++    if month == 12:
++        upper = datetime(year + 1, 1, 1, tzinfo=timezone.utc)
++    else:
++        upper = datetime(year, month + 1, 1, tzinfo=timezone.utc)
++    return lower, upper
++
++
++def upgrade() -> None:
++    op.execute("DROP TABLE trajectory_points")
++    op.execute("CREATE SEQUENCE IF NOT EXISTS trajectory_points_id_seq")
++    op.execute(
++        """
++        CREATE TABLE trajectory_points (
++            id bigint NOT NULL DEFAULT nextval('trajectory_points_id_seq'),
++            vehicle_id integer NOT NULL REFERENCES vehicles(id),
++            ts timestamptz NOT NULL,
++            lat double precision NOT NULL,
++            lon double precision NOT NULL,
++            speed_kmh double precision NOT NULL,
++            heading double precision,
++            mileage_km double precision,
++            CONSTRAINT trajectory_points_pkey PRIMARY KEY (id, ts)
++        ) PARTITION BY RANGE (ts)
++        """
++    )
++    for year in range(2025, 2028):
++        for month in range(1, 13):
++            lower, upper = _month_bounds(year, month)
++            op.execute(
++                f"CREATE TABLE trajectory_points_y{year}m{month:02d} "
++                f"PARTITION OF trajectory_points FOR VALUES FROM ('{lower.isoformat()}') "
++                f"TO ('{upper.isoformat()}')"
++            )
++    op.execute(
++        "CREATE INDEX ix_trajectory_points_vehicle_ts_id "
++        "ON trajectory_points (vehicle_id, ts, id)"
++    )
++
++
++def downgrade() -> None:
++    op.execute("DROP TABLE trajectory_points")
++    op.execute("CREATE SEQUENCE IF NOT EXISTS trajectory_points_id_seq")
++    op.execute(
++        """
++        CREATE TABLE trajectory_points (
++            id bigint NOT NULL DEFAULT nextval('trajectory_points_id_seq'),
++            vehicle_id integer NOT NULL REFERENCES vehicles(id),
++            ts timestamptz NOT NULL,
++            lat double precision NOT NULL,
++            lon double precision NOT NULL,
++            speed_kmh double precision NOT NULL,
++            heading double precision,
++            mileage_km double precision,
++            CONSTRAINT trajectory_points_pkey PRIMARY KEY (id)
++        )
++        """
++    )
++    op.execute("CREATE INDEX ix_trajectory_points_vehicle_id ON trajectory_points (vehicle_id)")
+diff --git a/gpskit/backend/scripts/seed_gps.py b/gpskit/backend/scripts/seed_gps.py
+index 656ebc9..e2a03f3 100644
+--- a/gpskit/backend/scripts/seed_gps.py
++++ b/gpskit/backend/scripts/seed_gps.py
+@@ -178,43 +178,25 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
+             print(f"latest positions: {cur.rowcount} rows, {time.monotonic() - started:.1f}s", flush=True)
+         conn.commit()
+ 
+-    print("build daily_vehicle_stats (initial naive semantics) ...", flush=True)
+-    with psycopg.connect(dsn) as conn:
+-        with conn.cursor() as cur:
+-            cur.execute(
+-                """
+-                WITH src AS (
+-                    SELECT vehicle_id, ts, lat, lon, speed_kmh,
+-                           lag(lat) OVER (PARTITION BY vehicle_id ORDER BY ts, id) AS prev_lat,
+-                           lag(lon) OVER (PARTITION BY vehicle_id ORDER BY ts, id) AS prev_lon,
+-                           lag(ts) OVER (PARTITION BY vehicle_id ORDER BY ts, id) AS prev_ts
+-                    FROM trajectory_points
+-                ), agg AS (
+-                    SELECT vehicle_id,
+-                           (ts AT TIME ZONE 'UTC')::date AS d,
+-                           sum(CASE WHEN prev_ts IS NOT NULL THEN
+-                               6371.0088 * 2 * asin(sqrt(
+-                                   power(sin(radians((lat - prev_lat) / 2)), 2) +
+-                                   cos(radians(prev_lat)) * cos(radians(lat)) *
+-                                   power(sin(radians((lon - prev_lon) / 2)), 2)))) ELSE 0 END) AS distance_km,
+-                           (count(*) FILTER (WHERE speed_kmh < 3) * 10)::int AS stop_seconds,
+-                           (count(*) FILTER (WHERE speed_kmh > 80))::int AS overspeed_count,
+-                           count(*)::int AS point_count,
+-                           max(speed_kmh) AS max_speed_kmh
+-                    FROM src GROUP BY vehicle_id, (ts AT TIME ZONE 'UTC')::date
+-                )
+-                INSERT INTO daily_vehicle_stats
+-                    (vehicle_id, stat_date, distance_km, stop_seconds, overspeed_count, point_count, max_speed_kmh, updated_at)
+-                SELECT vehicle_id, d, distance_km, stop_seconds, overspeed_count, point_count, max_speed_kmh, now()
+-                FROM agg
+-                ON CONFLICT (vehicle_id, stat_date) DO UPDATE SET
+-                    distance_km = EXCLUDED.distance_km, stop_seconds = EXCLUDED.stop_seconds,
+-                    overspeed_count = EXCLUDED.overspeed_count, point_count = EXCLUDED.point_count,
+-                    max_speed_kmh = EXCLUDED.max_speed_kmh, updated_at = now()
+-                """
++    print("build daily_vehicle_stats (optimized incremental rule) ...", flush=True)
++    from datetime import timedelta
++
++    from sqlalchemy import create_engine
++    from sqlalchemy.orm import Session
++
++    from app.query_summary import recompute_all_daily_stats
++
++    url = os.environ.get("GPSKIT_DATABASE_URL") or os.environ.get("DATABASE_URL")
++    engine = create_engine(url, future=True)
++    try:
++        with Session(engine) as summary_session:
++            summary_rows = recompute_all_daily_stats(
++                summary_session,
++                START_UTC.date(),
++                (START_UTC + timedelta(days=days)).date(),
+             )
+-            summary_rows = cur.rowcount
+-        conn.commit()
++    finally:
++        engine.dispose()
+     print(f"daily stats: {summary_rows} rows, {time.monotonic() - started:.1f}s", flush=True)
+ 
+     with psycopg.connect(dsn) as conn:
+diff --git a/gpskit/frontend/src/App.tsx b/gpskit/frontend/src/App.tsx
+index aef6cef..f9bc1db 100644
+--- a/gpskit/frontend/src/App.tsx
++++ b/gpskit/frontend/src/App.tsx
+@@ -1,52 +1,37 @@
+ import { useEffect, useMemo, useState } from 'react';
+-import { api } from './api';
+ import { ExportPanel } from './components/ExportPanel';
+ import { SummaryPanel } from './components/SummaryPanel';
+ import { TrackChart } from './components/TrackChart';
+ import { VehicleTable } from './components/VehicleTable';
++import { useTrack } from './features/track/useTrack';
+ import { useVehicles } from './hooks/useVehicles';
+-import type { Point } from './types';
+ 
+ export default function App() {
+   const { vehicles, total, loading, error, reload } = useVehicles();
+   const [selectedId, setSelectedId] = useState<number | null>(null);
+-  const [points, setPoints] = useState<Point[]>([]);
+   const [trackStart, setTrackStart] = useState('');
+   const [trackEnd, setTrackEnd] = useState('');
+-  const [trackLoading, setTrackLoading] = useState(false);
+-  const [trackError, setTrackError] = useState<string | null>(null);
+   const [downsample, setDownsample] = useState(true);
+ 
+   useEffect(() => {
+     if (!selectedId) {
+-      setPoints([]);
++      setTrackStart('');
++      setTrackEnd('');
+       return;
+     }
+-    let cancelled = false;
+     const end = new Date();
+     const start = new Date(end.getTime() - 24 * 3600 * 1000);
+     setTrackStart(start.toISOString());
+     setTrackEnd(end.toISOString());
+-    setTrackLoading(true);
+-    setTrackError(null);
+-    api
+-      .trajectory(selectedId, start.toISOString(), end.toISOString())
+-      .then((result) => {
+-        if (cancelled) return;
+-        setPoints(result.points);
+-      })
+-      .catch((exc: unknown) => {
+-        if (cancelled) return;
+-        setTrackError(exc instanceof Error ? exc.message : '加载轨迹失败');
+-      })
+-      .finally(() => {
+-        if (!cancelled) setTrackLoading(false);
+-      });
+-    return () => {
+-      cancelled = true;
+-    };
+   }, [selectedId]);
+ 
++  const {
++    points,
++    loading: trackLoading,
++    error: trackError,
++    serverDownsampled,
++  } = useTrack(selectedId, trackStart, trackEnd, downsample);
++
+   const selected = useMemo(
+     () => vehicles.find((vehicle) => vehicle.id === selectedId) ?? null,
+     [vehicles, selectedId],
+@@ -79,9 +64,8 @@ export default function App() {
+         <>
+           <TrackChart
+             points={points}
+-            start={trackStart}
+-            end={trackEnd}
+             downsample={downsample}
++            serverDownsampled={serverDownsampled}
+             onToggleDownsample={setDownsample}
+             loading={trackLoading}
+             error={trackError}
+diff --git a/gpskit/frontend/src/api.ts b/gpskit/frontend/src/api.ts
+index acb051a..7c9d0fd 100644
+--- a/gpskit/frontend/src/api.ts
++++ b/gpskit/frontend/src/api.ts
+@@ -62,4 +62,21 @@ export const api = {
+     const qs = new URLSearchParams({ start, end });
+     return `/api/vehicles/${id}/trajectory/export?${qs.toString()}`;
+   },
++  async exportFetch(id: number, start: string, end: string): Promise<Response> {
++    const qs = new URLSearchParams({ start, end });
++    const response = await fetch(`/api/vehicles/${id}/trajectory/export?${qs.toString()}`, {
++      headers: { 'X-API-Key': apiKey() },
++    });
++    if (!response.ok) {
++      let message = `导出失败（${response.status}）`;
++      try {
++        const body = await response.json();
++        if (body?.error?.message) message = body.error.message;
++      } catch {
++        // 保留默认错误文案
++      }
++      throw new Error(message);
++    }
++    return response;
++  },
+ };
+diff --git a/gpskit/frontend/src/components/ExportPanel.tsx b/gpskit/frontend/src/components/ExportPanel.tsx
+index 08cbb37..8df389f 100644
+--- a/gpskit/frontend/src/components/ExportPanel.tsx
++++ b/gpskit/frontend/src/components/ExportPanel.tsx
+@@ -1,44 +1,7 @@
+-import { useState } from 'react';
+-import { api, apiKey } from '../api';
+-
+-function windowIso(hours: number): { start: string; end: string } {
+-  const end = new Date();
+-  const start = new Date(end.getTime() - hours * 3600 * 1000);
+-  return { start: start.toISOString(), end: end.toISOString() };
+-}
++import { useExport } from '../features/export/useExport';
+ 
+ export function ExportPanel({ vehicleId }: { vehicleId: number | null }) {
+-  const [busy, setBusy] = useState(false);
+-  const [error, setError] = useState<string | null>(null);
+-  const [message, setMessage] = useState<string | null>(null);
+-
+-  const download = async (hours: number) => {
+-    if (!vehicleId) return;
+-    setBusy(true);
+-    setError(null);
+-    setMessage(null);
+-    try {
+-      const { start, end } = windowIso(hours);
+-      const response = await fetch(api.exportUrl(vehicleId, start, end), {
+-        headers: { 'X-API-Key': apiKey() },
+-      });
+-      if (!response.ok) {
+-        throw new Error(`导出失败（${response.status}）`);
+-      }
+-      // 初始实现：等整个响应读完再一次性生成 Blob。
+-      const blob = await response.blob();
+-      const link = document.createElement('a');
+-      link.href = URL.createObjectURL(blob);
+-      link.download = `trajectory-${vehicleId}.ndjson`;
+-      link.click();
+-      URL.revokeObjectURL(link.href);
+-      setMessage(`已导出 ${blob.size} 字节`);
+-    } catch (exc: unknown) {
+-      setError(exc instanceof Error ? exc.message : '导出失败');
+-    } finally {
+-      setBusy(false);
+-    }
+-  };
++  const { busy, error, message, download } = useExport(vehicleId);
+ 
+   return (
+     <section aria-label="导出" className="panel">
+diff --git a/gpskit/frontend/src/components/SummaryPanel.tsx b/gpskit/frontend/src/components/SummaryPanel.tsx
+index f4da53f..e1b9702 100644
+--- a/gpskit/frontend/src/components/SummaryPanel.tsx
++++ b/gpskit/frontend/src/components/SummaryPanel.tsx
+@@ -1,6 +1,4 @@
+-import { useCallback, useEffect, useState } from 'react';
+-import { api } from '../api';
+-import type { SummaryResponse } from '../types';
++import { useSummary } from '../features/summary/useSummary';
+ 
+ function formatMinutes(seconds: number): string {
+   const minutes = Math.floor(seconds / 60);
+@@ -9,39 +7,7 @@ function formatMinutes(seconds: number): string {
+ }
+ 
+ export function SummaryPanel({ vehicleId }: { vehicleId: number | null }) {
+-  const [summary, setSummary] = useState<SummaryResponse | null>(null);
+-  const [error, setError] = useState<string | null>(null);
+-  const [message, setMessage] = useState<string | null>(null);
+-  const [loading, setLoading] = useState(false);
+-
+-  const load = useCallback(() => {
+-    if (!vehicleId) {
+-      setSummary(null);
+-      return;
+-    }
+-    setLoading(true);
+-    setError(null);
+-    api
+-      .summary(vehicleId)
+-      .then(setSummary)
+-      .catch((exc: unknown) => setError(exc instanceof Error ? exc.message : '加载汇总失败'))
+-      .finally(() => setLoading(false));
+-  }, [vehicleId]);
+-
+-  useEffect(load, [load]);
+-
+-  const recompute = async () => {
+-    if (!vehicleId || !summary) return;
+-    setMessage(null);
+-    setError(null);
+-    try {
+-      const result = await api.recompute(vehicleId, summary.from_date, summary.to_date);
+-      setMessage(`已重算 ${result.rows} 天`);
+-      load();
+-    } catch (exc: unknown) {
+-      setError(exc instanceof Error ? exc.message : '重算失败');
+-    }
+-  };
++  const { summary, loading, error, message, recompute } = useSummary(vehicleId);
+ 
+   return (
+     <section aria-label="日汇总" className="panel">
+diff --git a/gpskit/frontend/src/components/TrackChart.tsx b/gpskit/frontend/src/components/TrackChart.tsx
+index 11d547d..47b32a3 100644
+--- a/gpskit/frontend/src/components/TrackChart.tsx
++++ b/gpskit/frontend/src/components/TrackChart.tsx
+@@ -1,45 +1,23 @@
+-import { useMemo } from 'react';
+ import type { Point } from '../types';
+ 
+-/** 初始实现：把接口返回的全部点拿到浏览器里，再按 1 分钟抽稀。 */
+-export function downsampleClient(points: Point[], startTs: string, endTs: string): Point[] {
+-  if (points.length <= 2) return points;
+-  const startMs = Date.parse(startTs);
+-  const endMs = Date.parse(endTs);
+-  const buckets = Math.max(0, Math.floor((endMs - startMs) / 60000));
+-  if (buckets === 0) return [points[0], points[points.length - 1]];
+-  const best = new Map<number, Point>();
+-  for (const point of points) {
+-    const offset = (Date.parse(point.ts) - startMs) / 1000;
+-    if (offset < 0 || offset >= buckets * 60) continue;
+-    const index = Math.floor(offset / 60);
+-    const current = best.get(index);
+-    if (!current || point.speed_kmh > current.speed_kmh) best.set(index, point);
+-  }
+-  const middle = [...best.entries()].sort((a, b) => a[0] - b[0]).map((entry) => entry[1]);
+-  const result: Point[] = [points[0]];
+-  for (const point of middle) {
+-    if (result[result.length - 1].id !== point.id) result.push(point);
+-  }
+-  if (result[result.length - 1].id !== points[points.length - 1].id) result.push(points[points.length - 1]);
+-  return result;
+-}
+-
+ export interface TrackChartProps {
+   points: Point[];
+-  start: string;
+-  end: string;
+   downsample: boolean;
++  serverDownsampled: boolean;
+   onToggleDownsample: (value: boolean) => void;
+   loading: boolean;
+   error: string | null;
+ }
+ 
+-export function TrackChart({ points, start, end, downsample, onToggleDownsample, loading, error }: TrackChartProps) {
+-  const shown = useMemo(
+-    () => (downsample ? downsampleClient(points, start, end) : points),
+-    [points, start, end, downsample],
+-  );
++/** 参考解：点列表来自 /track 的服务端抽稀（1 分钟一桶 + 首尾点），浏览器不再拉全量点自己抽稀。 */
++export function TrackChart({
++  points,
++  downsample,
++  serverDownsampled,
++  onToggleDownsample,
++  loading,
++  error,
++}: TrackChartProps) {
+   return (
+     <section aria-label="轨迹视图" className="panel">
+       <div className="panel-head">
+@@ -58,10 +36,10 @@ export function TrackChart({ points, start, end, downsample, onToggleDownsample,
+       {!loading && !error && (
+         <>
+           <p className="muted">
+-            接口返回 {points.length} 个点，当前显示 {shown.length} 个点
++            服务端抽稀：{serverDownsampled ? '已开启' : '已关闭'}；当前显示 {points.length} 个点
+           </p>
+           <ol className="point-list" aria-label="轨迹点列表">
+-            {shown.slice(0, 300).map((point) => (
++            {points.slice(0, 500).map((point) => (
+               <li key={point.id}>
+                 {point.ts} · {point.lat.toFixed(5)}, {point.lon.toFixed(5)} · {point.speed_kmh.toFixed(1)} 千米/时
+               </li>
+diff --git a/gpskit/frontend/src/features/export/useExport.ts b/gpskit/frontend/src/features/export/useExport.ts
+new file mode 100644
+index 0000000..a26581b
+--- /dev/null
++++ b/gpskit/frontend/src/features/export/useExport.ts
+@@ -0,0 +1,67 @@
++import { useCallback, useState } from 'react';
++import { api } from '../../api';
++
++export interface ExportState {
++  busy: boolean;
++  error: string | null;
++  message: string | null;
++  download: (hours: number) => Promise<void>;
++}
++
++function isoWindow(hours: number): { start: string; end: string } {
++  const end = new Date();
++  const start = new Date(end.getTime() - hours * 3600 * 1000);
++  return { start: start.toISOString(), end: end.toISOString() };
++}
++
++/** 参考解：按流读取 NDJSON（后端分批流式返回），逐块统计并在结束时生成下载文件。 */
++export function useExport(vehicleId: number | null): ExportState {
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const [message, setMessage] = useState<string | null>(null);
++
++  const download = useCallback(
++    async (hours: number) => {
++      if (!vehicleId) return;
++      setBusy(true);
++      setError(null);
++      setMessage(null);
++      try {
++        const { start, end } = isoWindow(hours);
++        const response = await api.exportFetch(vehicleId, start, end);
++        const reader = response.body?.getReader();
++        if (!reader) throw new Error('当前浏览器不支持流式读取');
++        const decoder = new TextDecoder();
++        const chunks: Uint8Array[] = [];
++        let bytes = 0;
++        let lines = 0;
++        let tail = '';
++        for (;;) {
++          const { value, done } = await reader.read();
++          if (done) break;
++          if (!value) continue;
++          chunks.push(value);
++          bytes += value.byteLength;
++          const text = tail + decoder.decode(value, { stream: true });
++          lines += text.split('\n').length - 1;
++          tail = text.slice(text.lastIndexOf('\n') + 1);
++          setMessage(`正在导出：已读取 ${lines} 行 / ${bytes} 字节`);
++        }
++        const blob = new Blob(chunks as BlobPart[], { type: 'application/x-ndjson' });
++        const link = document.createElement('a');
++        link.href = URL.createObjectURL(blob);
++        link.download = `trajectory-${vehicleId}.ndjson`;
++        link.click();
++        URL.revokeObjectURL(link.href);
++        setMessage(`已导出 ${lines} 行 / ${bytes} 字节`);
++      } catch (exc: unknown) {
++        setError(exc instanceof Error ? exc.message : '导出失败');
++      } finally {
++        setBusy(false);
++      }
++    },
++    [vehicleId],
++  );
++
++  return { busy, error, message, download };
++}
+diff --git a/gpskit/frontend/src/features/summary/useSummary.ts b/gpskit/frontend/src/features/summary/useSummary.ts
+new file mode 100644
+index 0000000..6c1da26
+--- /dev/null
++++ b/gpskit/frontend/src/features/summary/useSummary.ts
+@@ -0,0 +1,62 @@
++import { useCallback, useEffect, useState } from 'react';
++import { api } from '../../api';
++import type { SummaryResponse } from '../../types';
++
++export interface SummaryState {
++  summary: SummaryResponse | null;
++  loading: boolean;
++  error: string | null;
++  message: string | null;
++  reload: () => void;
++  recompute: () => Promise<void>;
++}
++
++/** 参考解：读取服务端持久化的按日汇总表；重算只针对所选日期区间（后端增量重算）。 */
++export function useSummary(vehicleId: number | null): SummaryState {
++  const [summary, setSummary] = useState<SummaryResponse | null>(null);
++  const [loading, setLoading] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const [message, setMessage] = useState<string | null>(null);
++  const [version, setVersion] = useState(0);
++
++  useEffect(() => {
++    if (!vehicleId) {
++      setSummary(null);
++      return;
++    }
++    let cancelled = false;
++    setLoading(true);
++    setError(null);
++    api
++      .summary(vehicleId)
++      .then((result) => {
++        if (!cancelled) setSummary(result);
++      })
++      .catch((exc: unknown) => {
++        if (!cancelled) setError(exc instanceof Error ? exc.message : '加载汇总失败');
++      })
++      .finally(() => {
++        if (!cancelled) setLoading(false);
++      });
++    return () => {
++      cancelled = true;
++    };
++  }, [vehicleId, version]);
++
++  const reload = useCallback(() => setVersion((v) => v + 1), []);
++
++  const recompute = useCallback(async () => {
++    if (!vehicleId || !summary) return;
++    setMessage(null);
++    setError(null);
++    try {
++      const result = await api.recompute(vehicleId, summary.from_date, summary.to_date);
++      setMessage(`已重算 ${result.rows} 天`);
++      reload();
++    } catch (exc: unknown) {
++      setError(exc instanceof Error ? exc.message : '重算失败');
++    }
++  }, [vehicleId, summary, reload]);
++
++  return { summary, loading, error, message, reload, recompute };
++}
+diff --git a/gpskit/frontend/src/features/track/useTrack.ts b/gpskit/frontend/src/features/track/useTrack.ts
+new file mode 100644
+index 0000000..b1c83ba
+--- /dev/null
++++ b/gpskit/frontend/src/features/track/useTrack.ts
+@@ -0,0 +1,54 @@
++import { useEffect, useState } from 'react';
++import { api } from '../../api';
++import type { Point } from '../../types';
++
++export interface TrackState {
++  points: Point[];
++  loading: boolean;
++  error: string | null;
++  serverDownsampled: boolean;
++}
++
++/** 参考解：直接调用 /track，由服务端按 1 分钟抽稀；请求序号/取消标记保证旧响应不覆盖新结果。 */
++export function useTrack(
++  vehicleId: number | null,
++  start: string,
++  end: string,
++  downsample: boolean,
++): TrackState {
++  const [points, setPoints] = useState<Point[]>([]);
++  const [loading, setLoading] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const [serverDownsampled, setServerDownsampled] = useState(false);
++
++  useEffect(() => {
++    if (!vehicleId || !start || !end) {
++      setPoints([]);
++      setLoading(false);
++      setError(null);
++      return;
++    }
++    let cancelled = false;
++    setLoading(true);
++    setError(null);
++    api
++      .track(vehicleId, start, end, downsample)
++      .then((result) => {
++        if (cancelled) return;
++        setPoints(result.points);
++        setServerDownsampled(result.downsampled);
++      })
++      .catch((exc: unknown) => {
++        if (cancelled) return;
++        setError(exc instanceof Error ? exc.message : '加载轨迹失败');
++      })
++      .finally(() => {
++        if (!cancelled) setLoading(false);
++      });
++    return () => {
++      cancelled = true;
++    };
++  }, [vehicleId, start, end, downsample]);
++
++  return { points, loading, error, serverDownsampled };
++}

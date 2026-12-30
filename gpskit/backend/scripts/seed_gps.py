@@ -196,7 +196,7 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
                                6371.0088 * 2 * asin(sqrt(
                                    power(sin(radians((lat - prev_lat) / 2)), 2) +
                                    cos(radians(prev_lat)) * cos(radians(lat)) *
-                                   power(sin(radians((lon - prev_lon) / 2)), 2)))) ELSE 0 END) AS distance_km,
+                                   power(sin(radians((lon - prev_lon) / 2)), 2))) ELSE 0 END) AS distance_km,
                            (count(*) FILTER (WHERE speed_kmh < 3) * 10)::int AS stop_seconds,
                            (count(*) FILTER (WHERE speed_kmh > 80))::int AS overspeed_count,
                            count(*)::int AS point_count,
