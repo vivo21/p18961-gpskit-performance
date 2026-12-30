@@ -40,7 +40,7 @@ def get_summary(
     row = services.vehicle_row(session, vehicle_id)
     ensure_fleet_access(ctx, row)
     start, end = _resolve_dates(from_date, to_date)
-    return query_summary.get_daily_stats(session, vehicle_id, start, end)
+    return query_summary.live_daily_stats(session, vehicle_id, start, end)
 
 
 @router.post("/{vehicle_id}/summary/recompute")

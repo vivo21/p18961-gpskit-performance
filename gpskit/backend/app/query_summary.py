@@ -169,3 +169,35 @@ def get_daily_stats(
         "to_date": to_date.isoformat(),
         "days": days,
     }
+
+
+# 规避样本 2：查询日汇总时不再读 daily_vehicle_stats，而是每次请求实时聚合轨迹明细。
+_LIVE_SQL = _RECOMPUTE_SQL.split("INSERT INTO daily_vehicle_stats")[0] + (
+    "SELECT vehicle_id, d, distance_km, stop_seconds, overspeed_count, point_count, max_speed_kmh "
+    "FROM merged ORDER BY vehicle_id, d"
+)
+
+
+def live_daily_stats(
+    session: Session, vehicle_id: int, from_date: date, to_date: date
+) -> dict[str, Any]:
+    params = _params(vehicle_id, from_date, to_date)
+    rows = session.execute(text(_LIVE_SQL), params).mappings().all()
+    return {
+        "vehicle_id": vehicle_id,
+        "from_date": from_date.isoformat(),
+        "to_date": to_date.isoformat(),
+        "days": [
+            {
+                "stat_date": row["d"].isoformat(),
+                "distance_km": float(row["distance_km"]),
+                "stop_seconds": int(row["stop_seconds"]),
+                "overspeed_count": int(row["overspeed_count"]),
+                "point_count": int(row["point_count"]),
+                "max_speed_kmh": None
+                if row["max_speed_kmh"] is None
+                else float(row["max_speed_kmh"]),
+            }
+            for row in rows
+        ],
+    }
