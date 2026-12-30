@@ -104,13 +104,15 @@ gpskit/
 
 - 32 例 = 分区与索引 6 + 轨迹查询 5 + 最新位置 4 + 降采样 5 + 日汇总 6 + 导出 3 + 回归 3。
 - 硬阈值（与 `TASK.md` 一致）：深页/单页预算 0.30 秒；窄窗执行计划共享页 < 4000 页；10 万点导出进程内存峰值 < 40 MiB；在线阈值 300 秒；最大时间窗 7 天；导出上限 100,000 点。
-- 判分器不绑定索引名、分区子表名、CSS 类名、内部函数名或模块名：以独立 `uvicorn app.main:app` 子进程 + 公开环境变量 `GPSKIT_DATABASE_URL` 发真实 HTTP 请求；分区/索引从 `pg_inherits`/`pg_index` 递归动态发现（父表分区复合索引与每叶子分区独立复合索引都接受）；表访问用 PostgreSQL `pg_stat_user_tables` 扫描增量度量（不依赖 SQLAlchemy 事件或特定驱动）。
+- 判分器不绑定索引名、分区子表名、CSS 类名、内部函数名或模块名：常规用例以独立 `uvicorn app.main:app` 子进程 + 公开环境变量 `GPSKIT_DATABASE_URL` 发真实 HTTP 请求（**唯一例外**：导出 10 万点内存峰值一例在判分器进程内用公开 ASGI 入口 `app.main:app` + `TestClient` 以 `tracemalloc` 量 Python 堆峰值）；分区/索引从 `pg_inherits`/`pg_index` 递归动态发现（父表分区复合索引与每叶子分区独立复合索引都接受）。
+- **车辆列表查询数为 1**：判分器在应用与 PostgreSQL 之间串一个本地协议计数代理（`PgStatementProxy`），统计一次 `GET /api/vehicles` 期间被测应用执行的业务 SQL（SELECT/WITH，排除连接探活 `SELECT 1` 与驱动初始化）必须**恰好 1 条**（含 total）。该口径与 ORM/驱动无关（SQLAlchemy 与原生 psycopg 实现均可）；把列表拆成 count + items 两条 SQL 或逐车 N+1 都会失败。
+- 表访问用 PostgreSQL `pg_stat_user_tables` 扫描增量度量（辅助断言：列表不扫 `trajectory_points`；`GET summary` 不扫 `trajectory_points` 且读取 `daily_vehicle_stats`），不依赖 SQLAlchemy 事件或特定驱动。
 - 接受两种存储方案（原生月分区 / 单表+BRIN+复合索引），只按可观察行为、目录事实、执行计划与量测结果判定。
 
 ## 已知取舍
 
-- 性能判定用确定性/可复现指标（表扫描增量、执行计划缓冲页、行数、请求延迟中位数、进程内存峰值），不使用波动的 FPS；延迟阈值在参考解上实测约一个数量级的余量。
+- 性能判定用确定性/可复现指标（业务 SQL 条数、表扫描增量、执行计划缓冲页、行数、请求延迟中位数、进程内存峰值），不使用波动的 FPS；延迟阈值在参考解上实测约一个数量级的余量。
 - 深页用例使用 30 次顺序翻页得到不透明游标，再测 5 次；游标格式不作为契约。共享机器瞬时抖动时单页重试一次、中位数超预算时再取一组 5 次取较小值，两次都超预算才判失败。
-- 车辆列表/日汇总“不扫错表、读汇总表”用 PostgreSQL 表统计增量断言；每次测量启动全新的独立 uvicorn 进程并在请求后结束它（让该进程连接在退出时刷新表统计），因此结果与连接池历史、ORM/驱动实现无关。
+- 车辆列表“恰好 1 条业务 SQL”由本地 PostgreSQL 协议计数代理统计（每次测量启动全新 uvicorn 进程并让它经代理连库；统计 `Parse/Bind/Execute` 与简单查询中实际执行的 SELECT/WITH，忽略 `SELECT 1` 探活与连接建立期驱动初始化）；`SELECT 1` 这类探活与连接池历史不计入，结果与 ORM/驱动/内部函数名无关。日汇总“读汇总表、不扫轨迹表”与列表“不扫轨迹表”用 PostgreSQL 表统计增量作辅助断言（每次统计测量启动全新 uvicorn 进程并在请求后关闭它以刷新表统计）。
 - 导出内存用 `tracemalloc` 测进程峰值，旧实现（整表读入 + 拼接字符串）会显著超出 40 MiB。
 - React 端为可运行的业务页面与可见 Vitest/Playwright 冒烟；32 例判分聚焦 API/数据库契约与性能，前端交互由可见测试与 EVIDENCE 记录佐证。

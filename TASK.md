@@ -113,7 +113,7 @@ gpskit/frontend/e2e/           可见 Playwright 1 例
 | 方法与路径 | 说明 |
 |---|---|
 | `GET /api/health` | 无需密钥；返回 `{"status":"ok","database":"ok"}` |
-| `GET /api/vehicles?limit=50&offset=0&fleet=` | limit 1..200；返回 `{items,total,limit,offset}`；每项含 `id,plate_no,driver_name,fleet,model,online,latest`，`latest` 为 `{ts,lat,lon,speed_kmh}` 或 null |
+| `GET /api/vehicles?limit=50&offset=0&fleet=` | limit 1..200；返回 `{items,total,limit,offset}`；每项含 `id,plate_no,driver_name,fleet,model,online,latest`，`latest` 为 `{ts,lat,lon,speed_kmh}` 或 null；**整个列表（items 与 total）必须由恰好 1 条业务 SQL 提供**（不得先 count 再查 items 的两条 SQL，也不得逐车查询） |
 | `GET /api/vehicles/{id}` | 详情；`online` 与 `latest` |
 | `POST /api/vehicles/{id}/location` | body `{ts,lat,lon,speed_kmh,heading?,mileage_km?}`；201，返回 `{vehicle_id,point,latest,online}`；插入轨迹点并 upsert 最新位置（更早的 ts 不覆盖更新的最新位置） |
 | `GET /api/vehicles/{id}/trajectory?start&end&cursor&limit&downsample` | 键集分页；返回 `{vehicle_id,start,end,limit,downsampled,points,next_cursor}` |
@@ -128,7 +128,7 @@ gpskit/frontend/e2e/           可见 Playwright 1 例
 
 ## 5. 性能与判定口径（32 例 = 7 组）
 
-判分器在独立数据库上执行，**不绑定 CSS 类名、内部函数名、模块名、索引名或分区子表名**，只检查 HTTP 契约、表结构、执行计划、目录事实与量测结果。判分器以独立 `uvicorn app.main:app` 子进程 + 公开环境变量 `GPSKIT_DATABASE_URL` 启动被测应用（纯 HTTP 调用，不导入 `app.db` 等内部模块）；查询次数/表访问用 PostgreSQL 表统计（`pg_stat_user_tables` 的扫描增量）度量，不依赖被测实现使用 SQLAlchemy 事件或特定驱动（原生 psycopg 亦可）。允许并接受两种存储方案：
+判分器在独立数据库上执行，**不绑定 CSS 类名、内部函数名、模块名、索引名或分区子表名**，只检查 HTTP 契约、表结构、执行计划、目录事实与量测结果。判分器以独立 `uvicorn app.main:app` 子进程 + 公开环境变量 `GPSKIT_DATABASE_URL` 启动被测应用并经 HTTP 发请求（不导入 `app.db` 等内部模块）；**唯一例外**是“导出 10 万点内存峰值”一例在判分器进程内用公开 ASGI 入口 `app.main:app` + `TestClient` 以 `tracemalloc` 量 Python 堆峰值（其余 31 例均为独立 uvicorn 子进程 + HTTP）。**车辆列表的查询条数**按判分器与 PostgreSQL 之间的本地协议计数代理统计：一次 `GET /api/vehicles` 期间被测应用执行的业务 SQL（`SELECT`/`WITH`，不含连接探活 `SELECT 1` 与驱动初始化查询）必须**恰好 1 条**；该口径与 ORM、驱动、内部函数名无关（SQLAlchemy 与原生 psycopg 实现均适用）。`GET summary` 不扫 `trajectory_points`、必须读 `daily_vehicle_stats` 与列表不扫 `trajectory_points` 用 PostgreSQL 表统计（`pg_stat_user_tables` 扫描增量）作辅助断言。允许并接受两种存储方案：
 
 - 方案 A（参考解）：`trajectory_points` 按月 RANGE 原生分区，每个分区 `(vehicle_id, ts, id)` 复合索引（建在父表上的分区索引自动下发子分区，或在每个叶子分区上各自建等效复合索引，两种层级都接受；子分区名不限定），日汇总表增量重算。
 - 方案 B（第二正确实现）：单表 + `ts` 的 BRIN 索引 + `(vehicle_id, ts, id)` 复合 B-tree，日汇总表增量重算（实现 SQL 可不同）。
@@ -140,7 +140,7 @@ gpskit/frontend/e2e/           可见 Playwright 1 例
 |---|---|---|
 | 分区与索引 | 6 | 按月分区存在且范围正确（或单表 BRIN + 复合索引等效）；时间窗查询的计划只扫描边界覆盖目标月（2026-03-15）的叶子分区（按 `pg_inherits` 与分区边界动态判定，不依赖子分区名）；`(vehicle_id, ts[, id])` 复合索引被计划命中（父表分区索引或每个叶子分区各自的等效复合索引均可）；大表窄窗无全表扫描（buffers < 4000 页）；跨月查询结果完整（151 点）；分区维护脚本幂等（2026-07..09 重复执行） |
 | 轨迹查询 | 5 | 缺 start/end → 422 INVALID_WINDOW；`/track` 只给 start 或只给 end → 422 INVALID_WINDOW；start > end → 422 INVALID_WINDOW；limit=0 / 2001 → 422 VALIDATION_ERROR；`/track` 缺省 24 小时；>7 天 → 422 WINDOW_TOO_LARGE；键集分页 151 点/limit 37 无重无漏 5 页；非法 cursor → 422 INVALID_CURSOR；深页（第 30 页后，limit=100）每页与 5 次中位数 ≤ 0.30 秒且返回第 3001..3100 点（瞬时抖动时同页重试一次；中位数超预算时再取一组 5 次，两组取较小者） |
-| 最新位置 | 4 | 车辆列表不扫描 `trajectory_points` 且对 `vehicles`/`vehicle_latest_positions` 的表扫描次数 ≤ 6（PostgreSQL 表统计口径；逐车 N+1 在 9 辆夹具上至少 9 次、在 200 辆规模上约 200 次）；上报后最新位置正确且 online=true，**再上报更早的 ts 不覆盖更新的最新位置**；200 辆车列表无 N+1 且 total=2000；无位置或超过 300 秒显示离线 |
+| 最新位置 | 4 | **车辆列表恰好 1 条业务 SQL（含总数；协议计数代理统计，排除 `SELECT 1`/驱动初始化）且不扫描 `trajectory_points`（表统计）**；上报后最新位置正确且 online=true，**再上报更早的 ts 不覆盖更新的最新位置**；200 辆车列表恰好 1 条业务 SQL、total=2000、耗时 < 2.0 秒（无 N+1；拆成 count + items 两条 SQL 或逐车查询均失败）；无位置或超过 300 秒显示离线 |
 | 降采样 | 5 | 30 分钟窗口 32 点（= 30+2，首尾正确）；抽稀里程与原始里程误差 ≤2%；5 分钟停留保留 5 个零速代表点；最高速点 88.8（08:22:10）保留；`downsample=false` 返回 181 个原始点 |
 | 日汇总 | 6 | 日里程与明细一致（03-05 16.888888…）；停留秒数（360/0/50）；超速次数（2/0/2）；跨零点归属（120/31 点、区间归属前一日）；增量重算幂等（只改 03-07 时 03-05 的 updated_at 不变）；全量与明细对账且查询不扫 `trajectory_points`、必须读取 `daily_vehicle_stats`，并覆盖 §3.2 边界夹具（间隔 900 秒计入、901 秒不计；停留 2.9 km/h 计入、3.0 km/h 不计；超速 80.0 km/h 不计、80.1 km/h 计入） |
 | 导出 | 3 | 10 万点 NDJSON 10 万行且首尾 id 正确；10 万点进程内存峰值 < 40 MiB；7 天 120,961 点超限拒绝（413 EXPORT_LIMIT_EXCEEDED）；缺 start/end（含只给一端）→ 422 INVALID_WINDOW |
@@ -152,14 +152,14 @@ gpskit/frontend/e2e/           可见 Playwright 1 例
 
 ### 5.2 判分库
 
-`verifier/` 每次运行创建两个临时库（运行结束自动删除）：字面夹具库（9 辆车、550 个基点；日汇总边界用例随后向车辆 7 直接插入 17 个边界点，仍为 9 辆车，含跨月、跨本地零点、停留、超速、88.8 km/h 最高速等）与规模库（运行 `seed_gps.py` 灌入 31,283,100 点；也可用 `GPSKIT_SCALE_DSN` 复用已灌好的规模库）。夹具与期望值全部是字面常量或独立 Python oracle（`verifier/support.py`），不导入被测实现的查询函数；应用通过独立 `uvicorn app.main:app` 子进程与公开环境变量 `GPSKIT_DATABASE_URL` 启动，判分器只发 HTTP 请求、读 PostgreSQL 目录/统计/EXPLAIN。
+`verifier/` 每次运行创建两个临时库（运行结束自动删除）：字面夹具库（9 辆车、550 个基点；日汇总边界用例随后向车辆 7 直接插入 17 个边界点，仍为 9 辆车，含跨月、跨本地零点、停留、超速、88.8 km/h 最高速等）与规模库（运行 `seed_gps.py` 灌入 31,283,100 点；也可用 `GPSKIT_SCALE_DSN` 复用已灌好的规模库）。夹具与期望值全部是字面常量或独立 Python oracle（`verifier/support.py`），不导入被测实现的查询函数；常规用例通过独立 `uvicorn app.main:app` 子进程与公开环境变量 `GPSKIT_DATABASE_URL` 启动并经 HTTP 调用、读 PostgreSQL 目录/统计/EXPLAIN；**“导出内存峰值”一例例外**：在判分器进程内用公开 ASGI 入口 `app.main:app` + `TestClient` 以 `tracemalloc` 量 Python 堆峰值。车辆列表的 SQL 条数由判分器与 PostgreSQL 之间的本地协议计数代理（`PgStatementProxy`，透明转发并解析 PostgreSQL v3 前端消息）统计。
 
 ## 6. 验收标准（平台 AC 原文与本题映射）
 
 1. **一道完整的「FastAPI + React·性能优化」题：任务说明、初始 workspace、参考解、verifier 齐全。** → `TASK.md`、`trajectory.md`、`gpskit/`（28 源文件初始工程）、`solution/fix.patch`（→38 源文件参考解）、`verifier/`（10 文件 32 例）。
 2. **环境能独立启动并稳定复现。** → `wheelhouse/` 离线 pip、`alembic upgrade head`、`seed_gps.py`、`uvicorn app.main:app --port 8228`、`vite preview --port 4173`、`run.sh`/`run.ps1`；EVIDENCE.md 的命令与原始输出。
 3. **verifier 由工程师独立设计复核，覆盖功能与回归，含正确性检查，适用时含性能/交互。** → 32 例覆盖功能（422/404/分页/汇总/导出）、回归（权限/错误）与性能（分区裁剪/缓冲页/深页 0.30s/内存 40MiB）；人工复核记录见任务交接 `human-review.json`（本文件不代签）。
-4. **不完整实现与规避测试不通过；不同正确实现均通过。** → 三种规避样本（不分区大索引 / 实时聚合日汇总 / 前端全量点抽稀）均被拦；四种正确实现（月分区 + 父表分区复合索引；单表 + BRIN + 两查询日汇总；`tp_YYYY_MM` 分区命名 + 每叶子分区独立复合索引；重命名内部函数并改用原生 psycopg 执行列表/汇总）均 32/32，且日汇总与抽稀里程逐组一致。
+4. **不完整实现与规避测试不通过；不同正确实现均通过。** → 三种规避样本（不分区大索引 / 实时聚合日汇总 / 前端全量点抽稀）均被拦；四种正确实现（月分区 + 父表分区复合索引；单表 + BRIN + 两查询日汇总；`tp_YYYY_MM` 分区命名 + 每叶子分区独立复合索引；重命名内部函数并改用原生 psycopg 执行列表/汇总）均 32/32，且日汇总与抽稀里程逐组一致；**反例：把车辆列表拆成 count + items 两条 SQL 的实现被新判分器判失败（30 通过/2 失败，两个列表用例）**。
 5. **附来源与授权说明。** → `SOURCES.md`、`LICENSE`、`THIRD_PARTY_NOTICES.md`；数据全合成，授权覆盖 AI 训练/评测与改写。
 
 ## 7. 复现
