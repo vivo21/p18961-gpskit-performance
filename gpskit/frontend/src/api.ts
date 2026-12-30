@@ -62,4 +62,21 @@ export const api = {
     const qs = new URLSearchParams({ start, end });
     return `/api/vehicles/${id}/trajectory/export?${qs.toString()}`;
   },
+  async exportFetch(id: number, start: string, end: string): Promise<Response> {
+    const qs = new URLSearchParams({ start, end });
+    const response = await fetch(`/api/vehicles/${id}/trajectory/export?${qs.toString()}`, {
+      headers: { 'X-API-Key': apiKey() },
+    });
+    if (!response.ok) {
+      let message = `导出失败（${response.status}）`;
+      try {
+        const body = await response.json();
+        if (body?.error?.message) message = body.error.message;
+      } catch {
+        // 保留默认错误文案
+      }
+      throw new Error(message);
+    }
+    return response;
+  },
 };
