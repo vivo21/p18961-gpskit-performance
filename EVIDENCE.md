@@ -84,9 +84,9 @@ SQL（与 `verifier/test_pg_partitions.py` 相同）：`SELECT id, ts, lat, lon,
 
 ## 10. 证据门禁
 
-- `scripts/content_gate.py`：`evidence/content-gate.txt`（<<CONTENT_GATE>>）。
-- `scripts/make_manifest.py --check`：`evidence/manifest-check.txt`（<<MANIFEST_CHECK>>）。
-- 平台 `scripts/linkcheck.py delivery.json`：见任务交接 `selfcheck.md`（<<LINKCHECK>>）。
+- `scripts/content_gate.py`：`evidence/content-gate.txt`（PASS，key/令牌/本地路径/禁词命中均 0（详见 `evidence/content-gate.txt`））。
+- `scripts/make_manifest.py --check`：`evidence/manifest-check.txt`（PASS，bad=0（详见 `evidence/manifest-check.txt`））。
+- 平台 `scripts/linkcheck.py delivery.json`：见任务交接 `selfcheck.md`（见任务交接 `selfcheck.md` §9（对 delivery.json 的 GitHub 链接匿名验证 exit 0））。
 
 ## 11. 已知取舍
 
