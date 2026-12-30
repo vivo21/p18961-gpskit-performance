@@ -1,7 +1,8 @@
-"""最新位置（4 例）：车辆列表不逐车查询（无 N+1）、上报后最新位置正确且更早 ts 不覆盖、长期无位置离线。
+"""最新位置（4 例）：车辆列表恰好 1 条 SQL（竞标「列表查询数为 1」）、上报后最新位置正确且更早 ts 不覆盖、长期无位置离线。
 
-查询次数/表访问使用 PostgreSQL 表统计（pg_stat_user_tables 的 seq_scan + idx_scan 增量）度量，
-不依赖被测实现是否使用 SQLAlchemy 事件、SQLAlchemy 或特定驱动。
+SQL 条数用判分器与 PostgreSQL 之间的本地协议计数代理（PgStatementProxy）度量：统计一次
+GET /api/vehicles 期间被测应用实际执行的业务 SQL（SELECT/WITH，排除连接探活 `SELECT 1` 与
+驱动初始化查询）。与 ORM/驱动/内部函数名无关，原生 psycopg 与 SQLAlchemy 都用同一口径。
 """
 from __future__ import annotations
 
@@ -10,37 +11,36 @@ from datetime import datetime, timedelta, timezone
 
 from support import (
     ADMIN_KEY,
-    ScanMeasure,
     auth_headers,
-    isolated_client,
     iso_z,
+    proxied_client,
+    ScanMeasure,
     trajectory_relations,
 )
 
 
 def test_vehicle_list_uses_single_query(fixture_dsn):
     with ScanMeasure(fixture_dsn) as scans:
-        with isolated_client(fixture_dsn) as client:
+        with proxied_client(fixture_dsn) as (client, proxy):
+            warm = client.get("/api/health")
+            assert warm.status_code == 200, warm.text
+            proxy.reset()
             response = client.get(
                 "/api/vehicles", params={"limit": 50}, headers=auth_headers(ADMIN_KEY)
             )
+            queries = proxy.business_queries()
     assert response.status_code == 200, response.text
     body = response.json()
     assert len(body["items"]) == 9, f"夹具库应有 9 辆车，实际返回 {len(body['items'])}"
     assert body["total"] == 9, f"车辆总数应为 9，实际 {body['total']}"
+    assert len(queries) == 1, (
+        f"车辆列表必须恰好执行 1 条业务 SQL（含总数）；实际 {len(queries)} 条："
+        + " | ".join(" ".join(q.split())[:120] for q in queries)
+    )
     trajectory_scans = scans.total(trajectory_relations(fixture_dsn))
     assert trajectory_scans == 0, (
         f"车辆列表不应扫描 trajectory_points（实际扫描 {trajectory_scans} 次）；"
         "应直接关联 vehicle_latest_positions"
-    )
-    vehicles_scans = scans.delta("vehicles")
-    latest_scans = scans.delta("vehicle_latest_positions")
-    # 注意：一条带 ORDER BY + LEFT JOIN 的 SQL 在 PostgreSQL 里可能对同一张表做多次索引扫描
-    # （实测参考解 200 辆列表为每表 3 次，物理计划 loops=1），因此阈值留到 6；
-    # 逐车查询（N+1）在 9 辆夹具上至少 9 次（再加基础查询），仍会被这条断言拦下。
-    assert vehicles_scans <= 6, f"车辆列表对 vehicles 的扫描 {vehicles_scans} 次，超过单次列表查询的合理范围"
-    assert latest_scans <= 6, (
-        f"车辆列表关联 vehicle_latest_positions 的扫描 {latest_scans} 次（9 辆车逐车查询至少 9 次），疑似 N+1"
     )
 
 
@@ -110,28 +110,29 @@ def test_report_updates_latest_position(client_fixture):
 
 def test_vehicle_list_has_no_n_plus_one_at_scale(scale_dsn):
     with ScanMeasure(scale_dsn) as scans:
-        with isolated_client(scale_dsn) as client:
+        with proxied_client(scale_dsn) as (client, proxy):
+            warm = client.get("/api/health")
+            assert warm.status_code == 200, warm.text
+            proxy.reset()
             started = time.perf_counter()
             response = client.get(
                 "/api/vehicles", params={"limit": 200, "offset": 0}, headers=auth_headers(ADMIN_KEY)
             )
             elapsed = time.perf_counter() - started
+            queries = proxy.business_queries()
     assert response.status_code == 200, response.text
     body = response.json()
     assert len(body["items"]) == 200, f"limit=200 应返回 200 辆车，实际 {len(body['items'])}"
     assert body["total"] == 2000, f"车辆总数应为 2000，实际 {body['total']}"
+    assert len(queries) == 1, (
+        f"200 辆车的列表必须恰好执行 1 条业务 SQL（含总数，无 N+1）；实际 {len(queries)} 条："
+        + " | ".join(" ".join(q.split())[:120] for q in queries[:8])
+    )
     trajectory_scans = scans.total(trajectory_relations(scale_dsn))
     assert trajectory_scans == 0, (
         f"车辆列表不应扫描 trajectory_points（实际扫描 {trajectory_scans} 次）；"
         "应直接关联 vehicle_latest_positions"
     )
-    latest_scans = scans.delta("vehicle_latest_positions")
-    # 单条 JOIN SQL 实测每表 3 次索引扫描；阈值 6 远低于逐车查询的 200 次。
-    assert latest_scans <= 6, (
-        f"200 辆车的列表对 vehicle_latest_positions 的扫描 {latest_scans} 次（逐车查询约 200 次），存在 N+1"
-    )
-    vehicles_scans = scans.delta("vehicles")
-    assert vehicles_scans <= 6, f"200 辆车的列表对 vehicles 的扫描 {vehicles_scans} 次，存在重复全表扫描"
     assert elapsed < 2.0, f"200 辆车的列表耗时 {elapsed:.3f}s，超时（不应逐车查询）"
 
 
