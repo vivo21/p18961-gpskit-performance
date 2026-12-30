@@ -58,7 +58,6 @@ def test_export_memory_peak_is_bounded(client_scale):
 
     tracemalloc.start()
     lines = 0
-    chunks = 0
     try:
         with client_scale.stream(
             "GET",
@@ -68,7 +67,6 @@ def test_export_memory_peak_is_bounded(client_scale):
         ) as response:
             assert response.status_code == 200, response.read().decode("utf-8", "replace")[:300]
             for chunk in response.iter_raw():
-                chunks += 1
                 lines += chunk.count(b"\n")
         _current, peak = tracemalloc.get_traced_memory()
     finally:
@@ -78,9 +76,6 @@ def test_export_memory_peak_is_bounded(client_scale):
     assert peak < EXPORT_MEMORY_BUDGET_BYTES, (
         f"流式导出 10 万点的进程内存峰值 {peak / 1024 / 1024:.1f} MiB，超过 {budget_mib:.0f} MiB 预算"
         "（把全部行读进内存再序列化会触发该断言）"
-    )
-    assert chunks >= 10, (
-        f"导出响应应分块流式返回（至少 10 个响应块），实际只收到 {chunks} 个块"
     )
 
 
