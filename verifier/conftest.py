@@ -1,4 +1,12 @@
-"""pytest 夹具：准备“字面夹具库”和“3100 万行规模库”，并把应用切换到对应库。"""
+"""pytest 夹具：准备“字面夹具库”和“3100 万行规模库”，并通过公开入口启动被测应用。
+
+被测应用以独立 uvicorn 子进程启动（`python -m uvicorn app.main:app`），每个服务进程
+只用公开环境变量 `GPSKIT_DATABASE_URL` 指向对应数据库；判分器进程不导入 `app.db`
+等内部模块，也不依赖任何内部函数名。HTTP 客户端使用 httpx 向 127.0.0.1 上的真实
+HTTP 服务发请求。仅“流式导出内存峰值”一例需要在判分器进程内测量 Python 堆峰值，
+因此额外提供进程内 `fastapi.testclient.TestClient(app.main:app)` 夹具——它只使用
+TASK 公布的 ASGI 入口 `app.main:app` 与公开环境变量 `GPSKIT_DATABASE_URL`。
+"""
 from __future__ import annotations
 
 import os
@@ -7,6 +15,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+import httpx
 import pytest
 
 VERIFIER_DIR = Path(__file__).resolve().parent
@@ -18,6 +27,8 @@ for path in (str(VERIFIER_DIR), str(BACKEND_DIR)):
 
 import support  # noqa: E402
 
+HTTP_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
+
 
 @dataclass
 class Prepared:
@@ -25,6 +36,13 @@ class Prepared:
     scale_dsn: str
     created: list[str]
     scale_reused: bool
+
+
+@dataclass
+class AppServers:
+    fixture_url: str
+    scale_url: str
+    servers: dict
 
 
 def _to_sa_url(url: str) -> str:
@@ -104,6 +122,24 @@ def prepared():
 
 
 @pytest.fixture(scope="session")
+def app_servers(prepared: Prepared):
+    """启动两个独立 uvicorn 子进程：分别连接夹具库与规模库（只通过公开环境变量切库）。"""
+    servers: dict[str, dict] = {}
+    try:
+        for name, dsn in (("fixture", prepared.fixture_dsn), ("scale", prepared.scale_dsn)):
+            server = support.start_uvicorn(dsn)
+            servers[name] = server
+            print(
+                f"[setup] uvicorn {name} -> {server['base_url']} (pid {server['proc'].pid})",
+                flush=True,
+            )
+        yield AppServers(servers["fixture"]["base_url"], servers["scale"]["base_url"], servers)
+    finally:
+        for server in servers.values():
+            support.stop_uvicorn(server)
+
+
+@pytest.fixture(scope="session")
 def fixture_dsn(prepared: Prepared) -> str:
     return prepared.fixture_dsn
 
@@ -113,23 +149,22 @@ def scale_dsn(prepared: Prepared) -> str:
     return prepared.scale_dsn
 
 
-@pytest.fixture
-def client_fixture(prepared: Prepared):
-    from fastapi.testclient import TestClient
-
-    with support.use_db(prepared.fixture_dsn):
-        from app.main import app
-
-        with TestClient(app) as client:
-            yield client
+@pytest.fixture(scope="session")
+def client_fixture(app_servers: AppServers):
+    with httpx.Client(base_url=app_servers.fixture_url, timeout=HTTP_TIMEOUT) as client:
+        yield client
 
 
-@pytest.fixture
-def client_scale(prepared: Prepared):
-    from fastapi.testclient import TestClient
+@pytest.fixture(scope="session")
+def client_scale(app_servers: AppServers):
+    with httpx.Client(base_url=app_servers.scale_url, timeout=HTTP_TIMEOUT) as client:
+        yield client
 
-    with support.use_db(prepared.scale_dsn):
-        from app.main import app
 
-        with TestClient(app) as client:
-            yield client
+@pytest.fixture(scope="session")
+def inproc_scale_app(prepared: Prepared):
+    """进程内 ASGI 入口（仅导出内存峰值一例使用）：只设置公开环境变量并导入 app.main:app。"""
+    os.environ["GPSKIT_DATABASE_URL"] = prepared.scale_dsn
+    from app.main import app as fastapi_app
+
+    return fastapi_app
