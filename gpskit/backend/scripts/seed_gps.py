@@ -1,20 +1,21 @@
-"""gpskit 确定性种子数据（默认 2000 辆车、180 天、约 3100 万轨迹点）。
+"""gpskit 确定性种子数据（默认 2000 辆车、180 天、3128.31 万轨迹点）。
 
 用法（先 `alembic upgrade head`，并由 GPSKIT_DATABASE_URL 指定库）：
     python scripts/seed_gps.py
     python scripts/seed_gps.py --vehicles 2000 --days 180 --hot-vehicles 10
 
-数据全部由程序合成：车辆号牌、司机姓名、坐标、速度均为生成值，不含任何真实
-个人或车辆信息。固定 SEED=20261227 时，行数、时间戳与坐标完全可复现。
+全部数据由程序合成（固定 SEED=20261227，无随机数）：号牌、司机姓名、坐标与速度
+都是生成值，不含任何真实个人、车辆或位置信息。热点车 1..10 每 5 秒一个点（每车
+每天 17,280 点 × 180 天 = 31,104,000 点），其余 1,990 辆车每 2 天 12:00Z 一个点
+（179,100 点），合计 31,283,100 点。
 """
 from __future__ import annotations
 
 import argparse
-import math
 import os
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 import psycopg
@@ -45,28 +46,52 @@ def _driver_name(vehicle_id: int) -> str:
     return name
 
 
-def _base_position(vehicle_id: int) -> tuple[float, float]:
-    lat = 20.0 + (vehicle_id % 50) * 0.05
-    lon = 110.0 + (vehicle_id // 50) * 0.1
-    return round(lat, 6), round(lon, 6)
+def _recreate_index(cur, name: str, definition: str) -> None:
+    """种子灌数期间先删非主键索引，灌完再重建（结果与逐行维护索引完全一致，但快很多）。"""
+    known = {
+        "ix_trajectory_points_vehicle_id": "CREATE INDEX ix_trajectory_points_vehicle_id ON trajectory_points (vehicle_id)",
+        "ix_trajectory_points_vehicle_ts_id": "CREATE INDEX ix_trajectory_points_vehicle_ts_id ON trajectory_points (vehicle_id, ts, id)",
+        "ix_trajectory_ts_brin": "CREATE INDEX ix_trajectory_ts_brin ON trajectory_points USING brin (ts) WITH (pages_per_range = 32)",
+        "ix_trajectory_vehicle_ts": "CREATE INDEX ix_trajectory_vehicle_ts ON trajectory_points (vehicle_id, ts, id)",
+    }
+    sql = known.get(name)
+    if sql is None:
+        sql = definition.replace(" ON ONLY public.trajectory_points", " ON public.trajectory_points").replace(
+            " ON ONLY trajectory_points", " ON trajectory_points"
+        )
+    cur.execute(sql)
 
 
 def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
     started = time.monotonic()
     hot_vehicles = min(hot_vehicles, vehicles)
-    total_hot = hot_vehicles * days * POINTS_PER_HOT_DAY
-    cold_days = list(range(0, days, 2))
-    total_cold = (vehicles - hot_vehicles) * len(cold_days)
-    total_points = total_hot + total_cold
+    hot_total = hot_vehicles * days * POINTS_PER_HOT_DAY
+    cold_days = len(range(0, days, 2))
+    total_points = hot_total + (vehicles - hot_vehicles) * cold_days
     print(
         f"seed start: vehicles={vehicles} days={days} hot={hot_vehicles} "
-        f"expected_points={total_points}",
+        f"expected_points={total_points} seed={SEED}",
         flush=True,
     )
 
     with psycopg.connect(dsn) as conn:
         with conn.cursor() as cur:
-            cur.execute("TRUNCATE trajectory_points, vehicle_latest_positions, daily_vehicle_stats, drivers, vehicles RESTART IDENTITY CASCADE")
+            cur.execute(
+                "TRUNCATE trajectory_points, vehicle_latest_positions, daily_vehicle_stats, "
+                "drivers, vehicles RESTART IDENTITY CASCADE"
+            )
+            cur.execute(
+                "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'trajectory_points' "
+                "AND indexname NOT LIKE %s ORDER BY indexname",
+                ("%_pkey",),
+            )
+            index_defs = cur.fetchall()
+            for idx_name, _idx_def in index_defs:
+                cur.execute(f'DROP INDEX IF EXISTS "{idx_name}"')
+            print(
+                "secondary indexes dropped for bulk load: " + ", ".join(r[0] for r in index_defs),
+                flush=True,
+            )
             vehicle_rows = []
             driver_rows = []
             for v in range(1, vehicles + 1):
@@ -86,48 +111,57 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
                 driver_rows,
             )
 
-            next_id = 1
-            print("copy trajectory_points ...", flush=True)
-            with cur.copy(
-                "COPY trajectory_points (id, vehicle_id, ts, lat, lon, speed_kmh, heading, mileage_km) FROM STDIN"
-            ) as copy:
-                for v in range(1, hot_vehicles + 1):
-                    base_lat, base_lon = _base_position(v)
-                    for d in range(days):
-                        day_start = START_UTC + timedelta(days=d)
-                        for k in range(POINTS_PER_HOT_DAY):
-                            angle = 2.0 * math.pi * k / POINTS_PER_HOT_DAY
-                            lat = round(base_lat + 0.01 * math.sin(angle), 6)
-                            lon = round(base_lon + 0.01 * math.cos(angle), 6)
-                            speed = round(30.0 + 15.0 * math.cos(angle), 3)
-                            heading = round((math.degrees(angle) + 90.0) % 360.0, 2)
-                            copy.write_row(
-                                (
-                                    next_id,
-                                    v,
-                                    day_start + timedelta(seconds=HOT_INTERVAL_SECONDS * k),
-                                    lat,
-                                    lon,
-                                    speed,
-                                    heading,
-                                    None,
-                                )
-                            )
-                            next_id += 1
-                    if v % 5 == 0:
-                        print(f"  hot vehicle {v}/{hot_vehicles} done, rows={next_id - 1}", flush=True)
-                for v in range(hot_vehicles + 1, vehicles + 1):
-                    base_lat, base_lon = _base_position(v)
-                    for d in cold_days:
-                        ts = START_UTC + timedelta(days=d, hours=12)
-                        copy.write_row((next_id, v, ts, base_lat, base_lon, 0.0, None, None))
-                        next_id += 1
-                    if (v - hot_vehicles) % 500 == 0:
-                        print(f"  cold vehicle {v}/{vehicles} done, rows={next_id - 1}", flush=True)
+            print("insert hotspot trajectory_points ...", flush=True)
+            cur.execute(
+                """
+                INSERT INTO trajectory_points (id, vehicle_id, ts, lat, lon, speed_kmh, heading, mileage_km)
+                SELECT (v.v - 1) * %(days)s * 17280 + d.d * 17280 + k.k + 1,
+                       v.v,
+                       %(start)s::timestamptz + make_interval(secs => (d.d * 86400 + k.k * 5)::double precision),
+                       20.0 + mod(v.v, 50) * 0.05 + 0.01 * sin(2 * pi() * k.k / 17280.0),
+                       110.0 + (v.v / 50) * 0.1 + 0.01 * cos(2 * pi() * k.k / 17280.0),
+                       30.0 + 15.0 * cos(2 * pi() * k.k / 17280.0),
+                       degrees(2 * pi() * k.k / 17280.0) + 90.0,
+                       NULL
+                FROM generate_series(1, %(hot)s) AS v(v)
+                CROSS JOIN generate_series(0, %(days)s - 1) AS d(d)
+                CROSS JOIN generate_series(0, 17279) AS k(k)
+                """,
+                {"hot": hot_vehicles, "days": days, "start": START_UTC},
+            )
+            print(f"hot rows inserted: {cur.rowcount}, {time.monotonic() - started:.1f}s", flush=True)
 
-            max_id = next_id - 1
-            cur.execute("SELECT setval('trajectory_points_id_seq', %s, true)", (max_id,))
-            print(f"trajectory_points copied: {max_id} rows, {time.monotonic() - started:.1f}s", flush=True)
+            if vehicles > hot_vehicles:
+                print("insert cold trajectory_points ...", flush=True)
+                cur.execute(
+                    """
+                    INSERT INTO trajectory_points (id, vehicle_id, ts, lat, lon, speed_kmh, heading, mileage_km)
+                    SELECT %(hot_total)s + (v.v - %(hot)s - 1) * %(cold_days)s + d.d + 1,
+                           v.v,
+                           %(start)s::timestamptz + make_interval(secs => (d.d * 2 * 86400 + 12 * 3600)::double precision),
+                           20.0 + mod(v.v, 50) * 0.05,
+                           110.0 + (v.v / 50) * 0.1,
+                           0.0, NULL, NULL
+                    FROM generate_series(%(hot)s + 1, %(vehicles)s) AS v(v)
+                    CROSS JOIN generate_series(0, %(cold_days)s - 1) AS d(d)
+                    """,
+                    {
+                        "hot_total": hot_total,
+                        "hot": hot_vehicles,
+                        "cold_days": cold_days,
+                        "vehicles": vehicles,
+                        "start": START_UTC,
+                    },
+                )
+                print(f"cold rows inserted: {cur.rowcount}, {time.monotonic() - started:.1f}s", flush=True)
+
+            for idx_name, idx_def in index_defs:
+                _recreate_index(cur, idx_name, idx_def)
+            print(
+                f"secondary indexes rebuilt: {len(index_defs)}, {time.monotonic() - started:.1f}s",
+                flush=True,
+            )
+            cur.execute("SELECT setval('trajectory_points_id_seq', %s, true)", (total_points,))
 
             print("build vehicle_latest_positions ...", flush=True)
             cur.execute(
@@ -142,8 +176,11 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
                 """
             )
             print(f"latest positions: {cur.rowcount} rows, {time.monotonic() - started:.1f}s", flush=True)
+        conn.commit()
 
-            print("build daily_vehicle_stats (initial naive semantics) ...", flush=True)
+    print("build daily_vehicle_stats (initial naive semantics) ...", flush=True)
+    with psycopg.connect(dsn) as conn:
+        with conn.cursor() as cur:
             cur.execute(
                 """
                 WITH src AS (
@@ -176,9 +213,11 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
                     max_speed_kmh = EXCLUDED.max_speed_kmh, updated_at = now()
                 """
             )
-            print(f"daily stats: {cur.rowcount} rows, {time.monotonic() - started:.1f}s", flush=True)
+            summary_rows = cur.rowcount
         conn.commit()
+    print(f"daily stats: {summary_rows} rows, {time.monotonic() - started:.1f}s", flush=True)
 
+    with psycopg.connect(dsn) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT count(*) FROM trajectory_points")
             point_count = cur.fetchone()[0]
@@ -188,7 +227,11 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
             summary_count = cur.fetchone()[0]
             cur.execute("SELECT count(*) FROM vehicle_latest_positions")
             latest_count = cur.fetchone()[0]
-            cur.execute("SELECT pg_size_pretty(pg_total_relation_size('trajectory_points'))")
+            cur.execute(
+                "SELECT pg_size_pretty(COALESCE(("
+                "SELECT sum(pg_total_relation_size(c.oid)) FROM pg_class c "
+                "WHERE c.relname = 'trajectory_points' OR c.relname LIKE 'trajectory_points_y%'), 0))"
+            )
             table_size = cur.fetchone()[0]
 
     elapsed = time.monotonic() - started
