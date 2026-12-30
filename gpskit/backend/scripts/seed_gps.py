@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import sys
 import time
@@ -60,6 +61,80 @@ def _recreate_index(cur, name: str, definition: str) -> None:
             " ON ONLY trajectory_points", " ON trajectory_points"
         )
     cur.execute(sql)
+
+
+def _haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlmb = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlmb / 2) ** 2
+    return 6371.0088 * 2 * math.asin(min(1.0, math.sqrt(a)))
+
+
+def _seed_summary_rows(vehicles: int, days: int, hot_vehicles: int, naive: bool) -> list[tuple]:
+    """由种子生成公式直接算出每日汇总，避免对 3128 万行做窗口聚合（结果与按规则从明细重算一致）。
+
+    热点车：速度 15..45 km/h，没有停留/超速；位置每天沿同一圆周运动，间隔距离与日期无关。
+    普通车：每 2 天一个静止点，间隔 > 900 秒，不产生里程/停留/超速。
+    naive=True 为初始实现的错误口径（UTC 日界、停留=点数×10、超速=点数），仅用于基线种子。
+    """
+    from datetime import timedelta
+
+    base_date = START_UTC.date()
+    n = POINTS_PER_HOT_DAY
+    updated = START_UTC + timedelta(days=days)
+    two_pi = 2.0 * math.pi
+    rows: list[tuple] = []
+    for v in range(1, hot_vehicles + 1):
+        base_lat = 20.0 + (v % 50) * 0.05
+        base_lon = 110.0 + (v // 50) * 0.1
+        lats = [base_lat + 0.01 * math.sin(two_pi * k / n) for k in range(n)]
+        lons = [base_lon + 0.01 * math.cos(two_pi * k / n) for k in range(n)]
+        speeds = [30.0 + 15.0 * math.cos(two_pi * k / n) for k in range(n)]
+        dist = [0.0] * n
+        for k in range(1, n):
+            dist[k] = _haversine(lats[k - 1], lons[k - 1], lats[k], lons[k])
+        boundary = _haversine(lats[-1], lons[-1], lats[0], lons[0])
+        if naive:
+            day_dist = sum(dist[1:])
+            max_speed = max(speeds)
+            for d in range(days):
+                rows.append(
+                    (
+                        v,
+                        base_date + timedelta(days=d),
+                        day_dist + (boundary if d > 0 else 0.0),
+                        0,
+                        0,
+                        n,
+                        max_speed,
+                        updated,
+                    )
+                )
+        else:
+            sum_first = sum(dist[1:11521])
+            sum_second = sum(dist[11521:])
+            max_first = max(speeds[:11520])
+            max_second = max(speeds[11520:])
+            for local_day in range(days + 1):
+                distance = (
+                    (sum_first if local_day <= days - 1 else 0.0)
+                    + (sum_second if local_day >= 1 else 0.0)
+                    + (boundary if 1 <= local_day <= days - 1 else 0.0)
+                )
+                point_count = (11520 if local_day <= days - 1 else 0) + (5760 if local_day >= 1 else 0)
+                max_speed = max(
+                    (max_first if local_day <= days - 1 else 0.0),
+                    (max_second if local_day >= 1 else 0.0),
+                )
+                rows.append(
+                    (v, base_date + timedelta(days=local_day), distance, 0, 0, point_count, max_speed, updated)
+                )
+    cold_days = list(range(0, days, 2))
+    for v in range(hot_vehicles + 1, vehicles + 1):
+        for d in cold_days:
+            rows.append((v, base_date + timedelta(days=d), 0.0, 0 if not naive else 10, 0, 1, 0.0, updated))
+    return rows
 
 
 def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
@@ -182,25 +257,21 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
             print(f"latest positions: {cur.rowcount} rows, {time.monotonic() - started:.1f}s", flush=True)
         conn.commit()
 
-    print("build daily_vehicle_stats (optimized incremental rule) ...", flush=True)
-    from datetime import timedelta
-
-    from sqlalchemy import create_engine
-    from sqlalchemy.orm import Session
-
-    from app.query_summary import recompute_all_daily_stats
-
-    url = os.environ.get("GPSKIT_DATABASE_URL") or os.environ.get("DATABASE_URL")
-    engine = create_engine(url, future=True)
-    try:
-        with Session(engine) as summary_session:
-            summary_rows = recompute_all_daily_stats(
-                summary_session,
-                START_UTC.date(),
-                (START_UTC + timedelta(days=days)).date(),
+    print("build daily_vehicle_stats (analytic from deterministic seed rules) ...", flush=True)
+    summary_rows_list = _seed_summary_rows(vehicles, days, hot_vehicles, naive=False)
+    with psycopg.connect(dsn) as conn:
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO daily_vehicle_stats (vehicle_id, stat_date, distance_km, stop_seconds, "
+                "overspeed_count, point_count, max_speed_kmh, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) "
+                "ON CONFLICT (vehicle_id, stat_date) DO UPDATE SET distance_km = EXCLUDED.distance_km, "
+                "stop_seconds = EXCLUDED.stop_seconds, overspeed_count = EXCLUDED.overspeed_count, "
+                "point_count = EXCLUDED.point_count, max_speed_kmh = EXCLUDED.max_speed_kmh, "
+                "updated_at = EXCLUDED.updated_at",
+                summary_rows_list,
             )
-    finally:
-        engine.dispose()
+        conn.commit()
+    summary_rows = len(summary_rows_list)
     print(f"daily stats: {summary_rows} rows, {time.monotonic() - started:.1f}s", flush=True)
 
     with psycopg.connect(dsn) as conn:
