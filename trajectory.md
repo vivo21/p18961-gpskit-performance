@@ -23,6 +23,8 @@
 **验收（6 例）**
 `verifier/test_pg_partitions.py`：月分区/BRIN 等效、3 月窗裁剪、复合索引命中、窄窗无全表扫描、跨月完整（151 点）、维护脚本幂等。
 
+> 判分口径只按目录事实与计划判定：子分区名不限定（`tp_YYYY_MM` 亦可），复合索引建在父表（自动下发）或每个叶子分区各自建都接受；裁剪按分区边界动态判定只扫描覆盖目标月的叶子分区。
+
 **参考解做法**
 - 迁移 `0002_partition_trajectory`：把 `trajectory_points` 重建为 `PARTITION BY RANGE (ts)`，建 2025-01..2027-12 的整月子表，并在父表建 `(vehicle_id, ts, id)` 索引（自动下发到每个子分区）。
 - `app/partitioning.py`：`ensure_partitions` 用 `CREATE TABLE IF NOT EXISTS ... PARTITION OF ... FOR VALUES FROM (...) TO (...)`，重复执行不创建重复分区。
@@ -33,15 +35,15 @@
 > “车辆列表打开很慢，一页 200 辆要发两百多条 SQL，逐车查最新位置；在线状态也不准，三天没上报的车还显示在线。地图更糟：一次把几万个原始点拉回浏览器，页面直接卡死。轨迹查询还只给 100 条，翻页都没有。请按下面口径改：”
 
 **要求**
-1. **最新位置**：`POST /api/vehicles/{id}/location` 插入轨迹点的同时 upsert `vehicle_latest_positions`（比当前最新位置更早的 ts 不覆盖）；`GET /api/vehicles` 必须只有 **1 条 SELECT**（含总数），不得逐车查轨迹表；`online = latest.ts >= now() - 300 秒`，无位置或超过 300 秒显示离线。
+1. **最新位置**：`POST /api/vehicles/{id}/location` 插入轨迹点的同时 upsert `vehicle_latest_positions`（比当前最新位置更早的 ts 不覆盖）；`GET /api/vehicles` 必须由一条 SQL（或等效批量查询，含总数）提供，不得逐车查询轨迹表或最新位置表（判分口径：PostgreSQL 表统计中列表不扫描 `trajectory_points`，`vehicles`/`vehicle_latest_positions` 各 ≤6 次表扫描）；`online = latest.ts >= now() - 300 秒`，无位置或超过 300 秒显示离线。
 2. **服务端 1 分钟抽稀**：`GET /api/vehicles/{id}/track` 默认 `downsample=true`，窗口 `[start, end]` 闭区间，`M = floor((end-start)/60s)`，输出首个原始点 + 每个 1 分钟桶内速度最大的点（并列取最早）+ 最后一个原始点（重复按 id 去重）；数据填满时点数为 `M+2`；抽稀后里程与全量里程误差 ≤ 2%；停留点与最高速点必须保留；`downsample=false` 可关闭并返回全部原始点。
 3. **轨迹分页**：`GET /api/vehicles/{id}/trajectory` 的 `start`/`end` 必须成对提供，缺失 → 422 `INVALID_WINDOW`；`end-start` 不得超过 7 天（422 `WINDOW_TOO_LARGE`）；`limit` 1..2000（默认 500），按 `(ts,id)` 键集分页，`next_cursor=null` 表示结束；`/track` 可省略 start/end，缺省最近 24 小时。
 4. **耗时**：规模库上 7 天窗口、`limit=100` 翻到第 30 页后，单页与深页 5 次请求中位数必须 ≤ 0.30 秒；不得用 OFFSET 或把整窗点集一次返回。
 5. 不允许把全量原始点交给前端抽稀。
 
 **验收（14 例）**
-- `verifier/test_latest.py`（4）：列表 1 条 SELECT、上报后最新位置正确、200 辆列表 1 条 SELECT 无 N+1、无位置/超时离线。
-- `verifier/test_trajectory.py`（5）：缺窗口 422、缺省 24 小时、>7 天 422、键集分页无重无漏、深页耗时。
+- `verifier/test_latest.py`（4）：列表不逐车查询（PostgreSQL 表统计：不扫 `trajectory_points`，`vehicles`/`vehicle_latest_positions` 各 ≤6 次扫描）、上报后最新位置正确且**更早 ts 不覆盖**、200 辆列表无 N+1、无位置/超时离线。
+- `verifier/test_trajectory.py`（5）：缺窗口/start>end/`/track` 单端 → 422 `INVALID_WINDOW`、limit 0/2001 → 422 `VALIDATION_ERROR`、缺省 24 小时、>7 天 422 `WINDOW_TOO_LARGE`、键集分页无重无漏且非法 cursor → 422 `INVALID_CURSOR`、深页耗时。
 - `verifier/test_downsample.py`（5）：32 点 = 30+2、里程误差 ≤2%、停留点保留（08:10..08:14 五个零速代表）、最高速 88.8 保留、可关闭抽稀返回 181 点。
 
 **参考解做法**
@@ -63,8 +65,8 @@
 
 **验收（15 例）**
 - `verifier/test_summary.py`（6）：里程、停留、超速、跨零点、增量幂等、全量对账（含“查询不扫轨迹表”断言）。
-- `verifier/test_export.py`（3）：10 万行、内存峰值 <40 MiB、超限 413。
-- `verifier/test_regression.py`（3）：权限/车队隔离、非法车辆 404、错误结构统一。
+- `verifier/test_export.py`（3）：10 万行、内存峰值 <40 MiB、超限 413、缺 start/end → 422 `INVALID_WINDOW`。
+- `verifier/test_regression.py`（3）：权限/车队隔离（viewer 调 `summary/recompute` → 403；车队密钥越权访问详情/trajectory/track/summary/export → 404）、非法车辆 404、错误结构统一。
 
 **参考解做法**
 - `app/query_summary.py`：一条窗口 CTE 同时聚合“间隔维度（归属 prev 日）”与“点维度（归属当前日）”，`FULL OUTER JOIN` 后写入 `daily_vehicle_stats`；重算仅删/写指定日期范围。第二正确实现改用两条独立聚合 SQL 在 Python 合并，结果逐组一致。
@@ -78,6 +80,8 @@
 | 基线（main） | 0/6 | 1/5 | 1/4 | 0/5 | 0/6 | 1/3 | 2/3 | 5/32 通过，27 失败 |
 | solution-ref（月分区 + 日汇总表） | 6/6 | 5/5 | 4/4 | 5/5 | 6/6 | 3/3 | 3/3 | 32/32 |
 | alt-ref（单表 + BRIN + 两查询日汇总） | 6/6 | 5/5 | 4/4 | 5/5 | 6/6 | 3/3 | 3/3 | 32/32 |
+| ref-3-renamed-partitions（`tp_YYYY_MM` + 每叶子分区独立索引） | 6/6 | 5/5 | 4/4 | 5/5 | 6/6 | 3/3 | 3/3 | 32/32 |
+| ref-4-renamed-internals（内部函数改名 + 原生 psycopg 列表/汇总） | 6/6 | 5/5 | 4/4 | 5/5 | 6/6 | 3/3 | 3/3 | 32/32 |
 | evade-1（不分区只建大索引） | 1/6 | 5/5 | 4/4 | 5/5 | 6/6 | 3/3 | 3/3 | 27/32 |
 | evade-2（日汇总每次实时聚合） | 6/6 | 5/5 | 4/4 | 5/5 | 5/6 | 3/3 | 3/3 | 31/32 |
 | evade-3（前端拿全量点自己抽稀） | 6/6 | 3/5 | 4/4 | 1/5 | 6/6 | 3/3 | 3/3 | 26/32 |
