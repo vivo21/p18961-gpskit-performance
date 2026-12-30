@@ -1,0 +1,63 @@
+# label: before-D1-ref-3-old-verifier
+# commit: 4b29651ba4a934d33444dffccb63ccb8dcac220f
+# cmd: python verifier/run_verifier.py
+# scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref3
+# exit: 1 elapsed: 56.5s
+.............FF.................                                         [100%]
+================================== FAILURES ===================================
+_______________ test_time_window_query_prunes_to_matching_month _______________
+
+scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref3'
+
+            ]
+            assert brin, "单表实现必须在 ts 上建立有效 BRIN 索引（否则视为既未分区也未做等效月裁剪）"
+            composite = [i for i in indexes if is_vehicle_time_composite(i)]
+            assert composite, "单表实现必须提供 (vehicle_id, ts) 复合索引"
+    
+    
+    def test_time_window_query_prunes_to_matching_month(scale_dsn):
+        info = partition_info(scale_dsn)
+        explain = explain_json(scale_dsn, NARROW_QUERY)
+        nodes = plan_nodes(explain)
+        buffers = plan_buffers(explain)
+        assert buffers < BUFFER_BUDGET_PAGES, (
+            f"只查 2026-03-15 一天却读取 {buffers} 个共享页（阈值 {BUFFER_BUDGET_PAGES}），没有做到按月裁剪"
+>       )
+E       AssertionError: 时间窗只落在 2026 年 3 月，执行计划却扫描了其它月份分区: ['tp_2026_03']
+E       assert {'tp_2026_03'} <= {'trajectory_points_y2026m03'}
+E         
+E         Extra items in the left set:
+E         'tp_2026_03'
+
+<repo> AssertionError
+___________________ test_vehicle_time_composite_index_used ____________________
+
+scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref3'
+
+                "单表实现的月窗查询必须命中 (vehicle_id, ts) 复合索引或 ts BRIN 索引；"
+                f"实际使用的索引={sorted(used_indexes)}"
+            )
+            assert not any(
+                n.get("Node Type") == "Seq Scan" and n.get("Relation Name") in trajectory_relations(scale_dsn)
+                for n in nodes
+            ), "单表实现仍在做全表顺序扫描"
+    
+    
+    def test_vehicle_time_composite_index_used(scale_dsn):
+>       info = partition_info(scale_dsn)
+E       AssertionError: trajectory_points 上没有 (vehicle_id, ts[, id]) 复合索引
+E       assert []
+
+<repo> AssertionError
+============================== warnings summary ===============================
+test_downsample.py::test_downsampled_point_count_equals_window_minutes_plus_endpoints
+  <task> DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: <user> -
+=========================== short test summary info ===========================
+FAILED verifier\test_pg_partitions.py::test_time_window_query_prunes_to_matching_month
+FAILED verifier\test_pg_partitions.py::test_vehicle_time_composite_index_used
+2 failed, 30 passed, 1 warning in 55.83s
+RESULT: 30 passed, 2 failed, 0 skipped, total=32, elapsed=56.5s, exit=1

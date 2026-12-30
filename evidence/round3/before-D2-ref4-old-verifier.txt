@@ -1,0 +1,911 @@
+# label: before-D2-ref-4-old-verifier
+# commit: b1746da38c3041ba88e60f502fc7bc972b06114d
+# cmd: python verifier/run_verifier.py
+# scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref
+# exit: 1 elapsed: 6.6s
+EEEEEEEEEEEE....E.EEEEEEEEEEEEEE                                         [100%]
+=================================== ERRORS ====================================
+_ ERROR at setup of test_downsampled_point_count_equals_window_minutes_plus_endpoints _
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+---------------------------- Captured stdout setup ----------------------------
+[setup] fixture db=gpskit_p18961_fix_23328 points=550 t=1.5s
+[setup] reuse scale db=127.0.0.1:5433/gpskit_p18961_scale_ref
+_____ ERROR at setup of test_downsampled_mileage_error_within_two_percent _____
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+____________ ERROR at setup of test_downsampled_keeps_stop_points _____________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+________ ERROR at setup of test_downsampled_keeps_highest_speed_point _________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+_____ ERROR at setup of test_downsample_can_be_disabled_to_get_raw_points _____
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+_____________ ERROR at setup of test_export_100k_rows_line_count ______________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_scale(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.scale_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:131: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+____________ ERROR at setup of test_export_memory_peak_is_bounded _____________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_scale(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.scale_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:131: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+______________ ERROR at setup of test_export_over_limit_rejected ______________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_scale(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.scale_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:131: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+____________ ERROR at setup of test_vehicle_list_uses_single_query ____________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+____________ ERROR at setup of test_report_updates_latest_position ____________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+_______ ERROR at setup of test_vehicle_list_has_no_n_plus_one_at_scale ________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_scale(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.scale_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:131: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+______ ERROR at setup of test_vehicle_without_recent_position_is_offline ______
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+______________ ERROR at setup of test_cross_month_query_complete ______________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+_______________ ERROR at setup of test_auth_and_fleet_isolation _______________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+_____________ ERROR at setup of test_unknown_vehicle_returns_404 ______________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+______________ ERROR at setup of test_error_envelope_is_uniform _______________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+__________ ERROR at setup of test_daily_distance_matches_raw_detail ___________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+______________ ERROR at setup of test_daily_stop_seconds_correct ______________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+____________ ERROR at setup of test_daily_overspeed_episode_count _____________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+______________ ERROR at setup of test_cross_midnight_attribution ______________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+_________ ERROR at setup of test_incremental_recompute_is_idempotent __________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+________ ERROR at setup of test_full_recompute_reconciles_with_detail _________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+__________ ERROR at setup of test_trajectory_requires_start_and_end ___________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+___________ ERROR at setup of test_track_defaults_to_last_24_hours ____________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+___ ERROR at setup of test_trajectory_rejects_window_longer_than_seven_days ___
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+_ ERROR at setup of test_trajectory_keyset_pagination_has_no_duplicates_or_gaps _
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_fixture(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.fixture_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+_____________ ERROR at setup of test_trajectory_deep_page_latency _____________
+
+prepared = Prepared(fixture_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23328', scale_dsn='postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref', created=['gpskit_p18961_fix_23328'], scale_reused=True)
+
+    @pytest.fixture
+    def client_scale(prepared: Prepared):
+        from fastapi.testclient import TestClient
+    
+>       with support.use_db(prepared.scale_dsn):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\conftest.py:131: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+<workspace> in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref'
+
+    @contextmanager
+    def use_db(dsn: str) -> Iterator[None]:
+        """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
+        from app import db as app_db
+    
+        old = os.environ.get("GPSKIT_DATABASE_URL")
+        os.environ["GPSKIT_DATABASE_URL"] = dsn
+>       app_db.reset_engine()
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'app.db' has no attribute 'reset_engine'. Did you mean: 'reset_engine_v2'?
+
+verifier\support.py:376: AttributeError
+============================== warnings summary ===============================
+test_downsample.py::test_downsampled_point_count_equals_window_minutes_plus_endpoints
+  <task> DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: <user> -
+=========================== short test summary info ===========================
+ERROR verifier\test_downsample.py::test_downsampled_point_count_equals_window_minutes_plus_endpoints
+ERROR verifier\test_downsample.py::test_downsampled_mileage_error_within_two_percent
+ERROR verifier\test_downsample.py::test_downsampled_keeps_stop_points - Attri...
+ERROR verifier\test_downsample.py::test_downsampled_keeps_highest_speed_point
+ERROR verifier\test_downsample.py::test_downsample_can_be_disabled_to_get_raw_points
+ERROR verifier\test_export.py::test_export_100k_rows_line_count - AttributeEr...
+ERROR verifier\test_export.py::test_export_memory_peak_is_bounded - Attribute...
+ERROR verifier\test_export.py::test_export_over_limit_rejected - AttributeErr...
+ERROR verifier\test_latest.py::test_vehicle_list_uses_single_query - Attribut...
+ERROR verifier\test_latest.py::test_report_updates_latest_position - Attribut...
+ERROR verifier\test_latest.py::test_vehicle_list_has_no_n_plus_one_at_scale
+ERROR verifier\test_latest.py::test_vehicle_without_recent_position_is_offline
+ERROR verifier\test_pg_partitions.py::test_cross_month_query_complete - Attri...
+ERROR verifier\test_regression.py::test_auth_and_fleet_isolation - AttributeE...
+ERROR verifier\test_regression.py::test_unknown_vehicle_returns_404 - Attribu...
+ERROR verifier\test_regression.py::test_error_envelope_is_uniform - Attribute...
+ERROR verifier\test_summary.py::test_daily_distance_matches_raw_detail - Attr...
+ERROR verifier\test_summary.py::test_daily_stop_seconds_correct - AttributeEr...
+ERROR verifier\test_summary.py::test_daily_overspeed_episode_count - Attribut...
+ERROR verifier\test_summary.py::test_cross_midnight_attribution - AttributeEr...
+ERROR verifier\test_summary.py::test_incremental_recompute_is_idempotent - At...
+ERROR verifier\test_summary.py::test_full_recompute_reconciles_with_detail - ...
+ERROR verifier\test_trajectory.py::test_trajectory_requires_start_and_end - A...
+ERROR verifier\test_trajectory.py::test_track_defaults_to_last_24_hours - Att...
+ERROR verifier\test_trajectory.py::test_trajectory_rejects_window_longer_than_seven_days
+ERROR verifier\test_trajectory.py::test_trajectory_keyset_pagination_has_no_duplicates_or_gaps
+ERROR verifier\test_trajectory.py::test_trajectory_deep_page_latency - Attrib...
+5 passed, 1 warning, 27 errors in 5.75s
+RESULT: 5 passed, 27 failed, 0 skipped, total=32, elapsed=6.5s, exit=1

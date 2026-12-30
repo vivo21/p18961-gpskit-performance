@@ -1,14 +1,14 @@
 # label: evade-2
-# commit: 3b8bbed45d86da0fbab8c2e8afe9ca51cbe0244b
+# commit: 2909c2cd50aae15ac0c28eb882f4748c94fb778f
 # cmd: python verifier/run_verifier.py
 # scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref
-# exit: 1 elapsed: 113.7s
+# exit: 1 elapsed: 88.9s
 ..........................F.....                                         [100%]
 ================================== FAILURES ===================================
 _________________ test_full_recompute_reconciles_with_detail __________________
 
-client_fixture = <starlette.testclient.TestClient object at 0x000001D09934B8A0>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_11960'
+client_fixture = <httpx.Client object at 0x0000025FEA8E5310>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_9704'
 
     def test_full_recompute_reconciles_with_detail(client_fixture, fixture_dsn):
         _recompute(client_fixture, 2, DATES[0], DATES[-1])
@@ -31,87 +31,31 @@ fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_11
             )
             assert actual["max_speed_kmh"] == expected["max_speed_kmh"]
     
-        with count_select_statements() as statements:
-            response = client_fixture.get(
-                "/api/vehicles/2/summary",
-                params={"from_date": "2026-03-05", "to_date": "2026-03-07"},
-                headers=auth_headers(ADMIN_KEY),
-            )
+        with ScanMeasure(fixture_dsn) as scans:
+            with isolated_client(fixture_dsn) as client:
+                response = client.get(
+                    "/api/vehicles/2/summary",
+                    params={"from_date": "2026-03-05", "to_date": "2026-03-07"},
+                    headers=auth_headers(ADMIN_KEY),
+                )
         assert response.status_code == 200, response.text
-        assert len(statements) >= 1
->       assert not any("trajectory_points" in statement.lower() for statement in statements), (
-            "日汇总查询应读取持久化的 daily_vehicle_stats，不得在请求时实时扫描 trajectory_points：\n"
-            + "\n---\n".join(statements)
+        trajectory_scans = scans.total(trajectory_relations(fixture_dsn))
+>       assert trajectory_scans == 0, (
+            "日汇总查询应读取持久化的 daily_vehicle_stats，不得在请求时实时扫描 trajectory_points"
+            f"（实际轨迹表扫描 {trajectory_scans} 次）"
         )
-E       AssertionError: 日汇总查询应读取持久化的 daily_vehicle_stats，不得在请求时实时扫描 trajectory_points：
-E         SELECT id, plate_no, driver_name, driver_phone, fleet, model, created_at FROM vehicles WHERE id = %(vid)s
-E         ---
-E         
-E         WITH src AS (
-E             SELECT vehicle_id, id, ts, lat, lon, speed_kmh,
-E                    lag(ts) OVER w AS prev_ts,
-E                    lag(lat) OVER w AS prev_lat,
-E                    lag(lon) OVER w AS prev_lon,
-E                    lag(speed_kmh) OVER w AS prev_speed
-E             FROM trajectory_points
-E             WHERE (CAST(%(vid)s AS integer) IS NULL OR vehicle_id = %(vid)s)
-E               AND ts >= (CAST(%(from_date)s AS timestamp) AT TIME ZONE %(tz)s) - make_interval(secs => %(max_gap)s)
-E               AND ts < ((CAST(%(to_date)s AS date) + 1)::timestamp AT TIME ZONE %(tz)s) + make_interval(secs => %(max_gap)s)
-E             WINDOW w AS (PARTITION BY vehicle_id ORDER BY ts, id)
-E         ), calc AS (
-E             SELECT vehicle_id, ts, speed_kmh,
-E                    (ts AT TIME ZONE %(tz)s)::date AS pt_date,
-E                    (prev_ts AT TIME ZONE %(tz)s)::date AS prev_date,
-E                    CASE WHEN prev_ts IS NOT NULL
-E                              AND extract(epoch FROM ts - prev_ts) <= %(max_gap)s
-E                         THEN 6371.0088 * 2 * asin(sqrt(
-E                                  power(sin(radians((lat - prev_lat) / 2)), 2) +
-E                                  cos(radians(prev_lat)) * cos(radians(lat)) *
-E                                  power(sin(radians((lon - prev_lon) / 2)), 2)))
-E                         ELSE 0 END AS dist_km,
-E                    CASE WHEN prev_ts IS NOT NULL
-E                              AND extract(epoch FROM ts - prev_ts) <= %(max_gap)s
-E                              AND prev_speed < %(stop_v)s AND speed_kmh < %(stop_v)s
-E                         THEN extract(epoch FROM ts - prev_ts)::bigint
-E                         ELSE 0 END AS stop_sec,
-E                    CASE WHEN speed_kmh > %(over_v)s
-E                              AND (prev_ts IS NULL OR prev_speed <= %(over_v)s
-E                                   OR extract(epoch FROM ts - prev_ts) > %(max_gap)s)
-E                         THEN 1 ELSE 0 END AS over_start
-E             FROM src
-E         ), agg_interval AS (
-E             SELECT vehicle_id, prev_date AS d, sum(dist_km) AS distance_km, sum(stop_sec) AS stop_seconds
-E             FROM calc WHERE prev_date BETWEEN %(from_date)s AND %(to_date)s
-E             GROUP BY vehicle_id, prev_date
-E         ), agg_point AS (
-E             SELECT vehicle_id, pt_date AS d, count(*)::bigint AS point_count,
-E                    max(speed_kmh) AS max_speed_kmh, sum(over_start)::bigint AS overspeed_count
-E             FROM calc WHERE pt_date BETWEEN %(from_date)s AND %(to_date)s
-E             GROUP BY vehicle_id, pt_date
-E         ), merged AS (
-E             SELECT COALESCE(a.vehicle_id, b.vehicle_id) AS vehicle_id,
-E                    COALESCE(a.d, b.d) AS d,
-E                    COALESCE(a.distance_km, 0) AS distance_km,
-E                    COALESCE(a.stop_seconds, 0)::bigint AS stop_seconds,
-E                    COALESCE(b.overspeed_count, 0)::bigint AS overspeed_count,
-E                    COALESCE(b.point_count, 0)::bigint AS point_count,
-E                    b.max_speed_kmh AS max_speed_kmh
-E             FROM agg_interval a
-E             FULL OUTER JOIN agg_point b ON a.vehicle_id = b.vehicle_id AND a.d = b.d
-E         )
-E         SELECT vehicle_id, d, distance_km, stop_seconds, overspeed_count, point_count, max_speed_kmh FROM merged ORDER BY vehicle_id, d
-E       assert not True
-E        +  where True = any(<generator object test_full_recompute_reconciles_with_detail.<locals>.<genexpr> at 0x000001D09C6E4860>)
+E       AssertionError: 日汇总查询应读取持久化的 daily_vehicle_stats，不得在请求时实时扫描 trajectory_points（实际轨迹表扫描 1 次）
+E       assert 1 == 0
 
-verifier\test_summary.py:183: AssertionError
+verifier\test_summary.py:213: AssertionError
 ============================== warnings summary ===============================
-test_downsample.py::test_downsampled_point_count_equals_window_minutes_plus_endpoints
-  <task>\_gps_venv\Lib\site-packages\starlette\testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+test_export.py::test_export_memory_peak_is_bounded
+  <task> DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
     _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-- generated xml file: <user>\AppData\Local\Temp\gpskit-verifier-3m5f7mj6\junit.xml -
+- generated xml file: <user> -
 =========================== short test summary info ===========================
 FAILED verifier\test_summary.py::test_full_recompute_reconciles_with_detail
-1 failed, 31 passed, 1 warning in 112.79s (0:01:52)
-RESULT: 31 passed, 1 failed, 0 skipped, total=32, elapsed=113.6s, exit=1
+1 failed, 31 passed, 1 warning in 88.17s (0:01:28)
+RESULT: 31 passed, 1 failed, 0 skipped, total=32, elapsed=88.8s, exit=1

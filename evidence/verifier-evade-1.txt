@@ -1,9 +1,9 @@
 # label: evade-1
-# commit: 49289f7f8673d6aba0b07c15255de11ce19421b3
+# commit: 71b43b23b96f4c544e3713e9bf1ecee06768b095
 # cmd: python verifier/run_verifier.py
 # scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ev1
-# exit: 1 elapsed: 970.0s
-............FFFF.F.............F                                         [100%]
+# exit: 1 elapsed: 98.8s
+............FFFF.F..............                                         [100%]
 ================================== FAILURES ===================================
 ______________ test_monthly_partitions_or_brin_equivalent_exist _______________
 
@@ -16,9 +16,10 @@ scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ev
         if info["partitioned"]:
             assert "RANGE" in (info["partkey"] or "").upper(), f"分区键不是 RANGE: {info['partkey']}"
             assert "ts" in (info["partkey"] or ""), f"分区键必须包含 ts: {info['partkey']}"
-            assert info["children"], "trajectory_points 是分区表但没有子分区"
+            leaves = info["leaves"]
+            assert leaves, "trajectory_points 是分区表但没有叶子分区"
             by_month: dict[tuple[int, int], str] = {}
-            for child in info["children"]:
+            for child in leaves:
                 parsed = parse_bound(child["bound"])
                 assert parsed is not None, f"分区 {child['name']} 边界无法解析: {child['bound']}"
                 lower, upper = parsed
@@ -42,7 +43,7 @@ scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ev
 E           AssertionError: 单表实现必须在 ts 上建立有效 BRIN 索引（否则视为既未分区也未做等效月裁剪）
 E           assert []
 
-verifier\test_pg_partitions.py:60: AssertionError
+verifier\test_pg_partitions.py:73: AssertionError
 _______________ test_time_window_query_prunes_to_matching_month _______________
 
 scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ev1'
@@ -58,26 +59,29 @@ scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ev
 E       AssertionError: 只查 2026-03-15 一天却读取 5019 个共享页（阈值 4000），没有做到按月裁剪
 E       assert 5019 < 4000
 
-verifier\test_pg_partitions.py:77: AssertionError
+verifier\test_pg_partitions.py:83: AssertionError
 ___________________ test_vehicle_time_composite_index_used ____________________
 
 scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ev1'
 
     def test_vehicle_time_composite_index_used(scale_dsn):
+        info = partition_info(scale_dsn)
         defs = get_index_defs(scale_dsn)
-        parent_composite = [
-            d
-            for d in defs
-            if d["table"] == "trajectory_points"
-            and d["valid"]
-            and d["method"] == "btree"
-            and re.search(r"\(vehicle_id,\s*ts", d["definition"])
-        ]
->       assert parent_composite, "trajectory_points 上没有 (vehicle_id, ts[, id]) 复合索引"
-E       AssertionError: trajectory_points 上没有 (vehicle_id, ts[, id]) 复合索引
-E       assert []
+        composite = [d for d in defs if is_vehicle_time_composite(d)]
+        if info.get("partitioned"):
+            leaves = [c["name"] for c in info["leaves"]]
+            parent_composite = [d for d in composite if d["table"] == "trajectory_points"]
+            missing = [leaf for leaf in leaves if not any(d["table"] == leaf for d in composite)]
+            assert parent_composite or (leaves and not missing), (
+                "月分区表缺少 (vehicle_id, ts[, id]) 复合索引：既没有父表上的分区复合索引，"
+                f"也没有覆盖全部叶子分区；缺少复合索引的叶子分区={missing[:10]}"
+            )
+        else:
+>           assert composite, "trajectory_points 上没有 (vehicle_id, ts[, id]) 复合索引"
+E           AssertionError: trajectory_points 上没有 (vehicle_id, ts[, id]) 复合索引
+E           assert []
 
-verifier\test_pg_partitions.py:120: AssertionError
+verifier\test_pg_partitions.py:132: AssertionError
 ____________ test_large_table_narrow_query_has_no_full_table_scan _____________
 
 scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ev1'
@@ -85,10 +89,11 @@ scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ev
     def test_large_table_narrow_query_has_no_full_table_scan(scale_dsn):
         explain = explain_json(scale_dsn, NARROW_QUERY)
         nodes = plan_nodes(explain)
+        relations = trajectory_relations(scale_dsn)
         seq_scans = [
             n
             for n in nodes
-            if n.get("Node Type") == "Seq Scan" and str(n.get("Relation Name", "")).startswith("trajectory_points")
+            if n.get("Node Type") == "Seq Scan" and n.get("Relation Name") in relations
         ]
         assert not seq_scans, f"窄时间窗查询出现全表顺序扫描: {[n.get('Relation Name') for n in seq_scans]}"
         buffers = plan_buffers(explain)
@@ -98,7 +103,7 @@ scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ev
 E       AssertionError: 车辆 1 单日窄窗查询读取 5019 个共享页（阈值 4000），说明扫描了整表/整段历史
 E       assert 5019 < 4000
 
-verifier\test_pg_partitions.py:146: AssertionError
+verifier\test_pg_partitions.py:156: AssertionError
 _______________ test_partition_maintenance_script_is_idempotent _______________
 
 scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ev1'
@@ -115,7 +120,7 @@ scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ev
         if info_after_first["partitioned"]:
             assert info_after_second["children"] == info_after_first["children"], "重复执行维护改变了分区集合或边界"
             bounds = {}
-            for child in info_after_second["children"]:
+            for child in info_after_second["leaves"]:
                 parsed = parse_bound(child["bound"])
                 if parsed:
                     bounds[(parsed[0].year, parsed[0].month)] = child["name"]
@@ -129,52 +134,21 @@ scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ev
             ), "单表实现执行维护脚本后必须存在有效的 ts BRIN 索引"
 E           AssertionError: 单表实现执行维护脚本后必须存在有效的 ts BRIN 索引
 E           assert False
-E            +  where False = any(<generator object test_partition_maintenance_script_is_idempotent.<locals>.<genexpr> at 0x0000017A572B73E0>)
+E            +  where False = any(<generator object test_partition_maintenance_script_is_idempotent.<locals>.<genexpr> at 0x000001AB7C8E83C0>)
 
-verifier\test_pg_partitions.py:202: AssertionError
-______________________ test_trajectory_deep_page_latency ______________________
-
-client_scale = <starlette.testclient.TestClient object at 0x0000017A57058D10>
-
-    def test_trajectory_deep_page_latency(client_scale):
-        start = "2026-01-01T00:00:00Z"
-        end = "2026-01-08T00:00:00Z"
-        limit = 100
-        cursor = None
-        pages = 0
-        while pages < 30:
-            params: dict[str, object] = {"start": start, "end": end, "limit": limit}
-            if cursor:
-                params["cursor"] = cursor
-            started = time.perf_counter()
-            response = client_scale.get(
-                "/api/vehicles/1/trajectory", params=params, headers=auth_headers(ADMIN_KEY)
-            )
-            elapsed = time.perf_counter() - started
-            assert response.status_code == 200, response.text
-            body = response.json()
-            points = body["points"]
-            assert len(points) <= limit, f"limit=100 但单页返回 {len(points)} 个点（未按 limit 分页）"
->           assert elapsed <= DEEP_PAGE_BUDGET_SECONDS, (
-                f"第 {pages + 1} 页耗时 {elapsed:.3f}s，超过单页预算 {DEEP_PAGE_BUDGET_SECONDS}s"
-            )
-E           AssertionError: 第 1 页耗时 0.309s，超过单页预算 0.3s
-E           assert 0.3088913000028697 <= 0.3
-
-verifier\test_trajectory.py:97: AssertionError
+verifier\test_pg_partitions.py:212: AssertionError
 ============================== warnings summary ===============================
-test_downsample.py::test_downsampled_point_count_equals_window_minutes_plus_endpoints
-  <task>\_gps_venv\Lib\site-packages\starlette\testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+test_export.py::test_export_memory_peak_is_bounded
+  <task> DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
     _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-- generated xml file: <user>\AppData\Local\Temp\gpskit-verifier-n0xm13qz\junit.xml -
+- generated xml file: <user> -
 =========================== short test summary info ===========================
 FAILED verifier\test_pg_partitions.py::test_monthly_partitions_or_brin_equivalent_exist
 FAILED verifier\test_pg_partitions.py::test_time_window_query_prunes_to_matching_month
 FAILED verifier\test_pg_partitions.py::test_vehicle_time_composite_index_used
 FAILED verifier\test_pg_partitions.py::test_large_table_narrow_query_has_no_full_table_scan
 FAILED verifier\test_pg_partitions.py::test_partition_maintenance_script_is_idempotent
-FAILED verifier\test_trajectory.py::test_trajectory_deep_page_latency - Asser...
-6 failed, 26 passed, 1 warning in 969.21s (0:16:09)
-RESULT: 26 passed, 6 failed, 0 skipped, total=32, elapsed=969.9s, exit=1
+5 failed, 27 passed, 1 warning in 97.99s (0:01:37)
+RESULT: 27 passed, 5 failed, 0 skipped, total=32, elapsed=98.7s, exit=1

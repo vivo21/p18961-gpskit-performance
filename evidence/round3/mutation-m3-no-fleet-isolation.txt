@@ -1,0 +1,54 @@
+# label: mutation-m3-no-fleet-isolation
+# commit: de2ce92a238d565795bcbd796ed900222bc6c11e
+# cmd: python verifier/run_verifier.py
+# scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref
+# exit: 1 elapsed: 89.3s
+..................F.............                                         [100%]
+================================== FAILURES ===================================
+________________________ test_auth_and_fleet_isolation ________________________
+
+client_fixture = <httpx.Client object at 0x0000021320885310>
+
+    def test_auth_and_fleet_isolation(client_fixture):
+        _assert_error(
+            client_fixture.get("/api/vehicles"),
+            401,
+            "UNAUTHORIZED",
+        )
+        _assert_error(
+            client_fixture.post(
+                "/api/vehicles/4/location", json=VALID_LOCATION, headers=auth_headers(VIEWER_KEY)
+            ),
+            403,
+            "FORBIDDEN",
+        )
+        # 北区密钥不能读南区车辆 4：按不存在处理，避免泄漏他队数据
+>       _assert_error(
+            client_fixture.get("/api/vehicles/4", headers=auth_headers(NORTH_KEY)),
+            404,
+            "VEHICLE_NOT_FOUND",
+        )
+
+verifier\test_regression.py:45: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+response = <Response [200 OK]>, status = 404, code = 'VEHICLE_NOT_FOUND'
+
+    def _assert_error(response, status: int, code: str) -> dict:
+>       assert response.status_code == status, f"期望 HTTP {status}，实际 {response.status_code}: {response.text[:300]}"
+E       AssertionError: 期望 HTTP 404，实际 200: {"id":4,"plate_no":"沪A10004","driver_name":"刘敏","driver_phone":null,"fleet":"south","model":"电动重卡","online":false,"latest":{"ts":"2026-03-06T03:00:00Z","lat":0.0,"lon":125.0,"speed_kmh":30.0}}
+E       assert 200 == 404
+E        +  where 200 = <Response [200 OK]>.status_code
+
+verifier\test_regression.py:22: AssertionError
+============================== warnings summary ===============================
+test_export.py::test_export_memory_peak_is_bounded
+  <task> DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: <user> -
+=========================== short test summary info ===========================
+FAILED verifier\test_regression.py::test_auth_and_fleet_isolation - Assertion...
+1 failed, 31 passed, 1 warning in 88.56s (0:01:28)
+RESULT: 31 passed, 1 failed, 0 skipped, total=32, elapsed=89.2s, exit=1

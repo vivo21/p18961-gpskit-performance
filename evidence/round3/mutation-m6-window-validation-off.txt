@@ -1,0 +1,52 @@
+# label: mutation-m6-window-validation-off
+# commit: aa50b784454e31a063f3f1b8abced89004ac9862
+# cmd: python verifier/run_verifier.py
+# scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref
+# exit: 1 elapsed: 89.6s
+.......F...................F....                                         [100%]
+================================== FAILURES ===================================
+_______________________ test_export_over_limit_rejected _______________________
+
+client_scale = <httpx.Client object at 0x000001632750E190>
+
+    def test_export_over_limit_rejected(client_scale):
+        headers = auth_headers(ADMIN_KEY)
+        # TASK §3.4：/export 的 start、end 必须同时提供，缺任一 → 422 INVALID_WINDOW。
+        for params in ({}, {"start": START}, {"end": END_100K}):
+            with client_scale.stream("GET", _url(), params=params, headers=headers) as missing:
+                status = missing.status_code
+                body_text = missing.read().decode("utf-8", "replace")
+>           assert status == 422, (
+                f"/export 缺少 start/end（params={params}）应返回 422 INVALID_WINDOW，实际 {status}: {body_text[:200]}"
+            )
+E           AssertionError: /export 缺少 start/end（params={}）应返回 422 INVALID_WINDOW，实际 200: 
+E           assert 200 == 422
+
+verifier\test_export.py:109: AssertionError
+___________________ test_trajectory_requires_start_and_end ____________________
+
+client_fixture = <httpx.Client object at 0x0000016327339310>
+
+    def test_trajectory_requires_start_and_end(client_fixture):
+        headers = auth_headers(ADMIN_KEY)
+        response = client_fixture.get("/api/vehicles/1/trajectory", headers=headers)
+>       assert response.status_code == 422, (
+            f"缺少 start/end 的轨迹查询应返回 422，实际 {response.status_code}: {response.text[:200]}"
+        )
+E       AssertionError: 缺少 start/end 的轨迹查询应返回 422，实际 200: {"vehicle_id":1,"start":"2026-12-29T17:40:04.995715Z","end":"2026-12-30T17:40:04.995715Z","limit":500,"downsampled":false,"points":[{"id":2,"ts":"2026-12-30T16:39:42Z","lat":0.7,"lon":121.7,"speed_kmh
+E       assert 200 == 422
+E        +  where 200 = <Response [200 OK]>.status_code
+
+verifier\test_trajectory.py:32: AssertionError
+============================== warnings summary ===============================
+test_export.py::test_export_memory_peak_is_bounded
+  <task> DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: <user> -
+=========================== short test summary info ===========================
+FAILED verifier\test_export.py::test_export_over_limit_rejected - AssertionEr...
+FAILED verifier\test_trajectory.py::test_trajectory_requires_start_and_end - ...
+2 failed, 30 passed, 1 warning in 88.80s (0:01:28)
+RESULT: 30 passed, 2 failed, 0 skipped, total=32, elapsed=89.5s, exit=1

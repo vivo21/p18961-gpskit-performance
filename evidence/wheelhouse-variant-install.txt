@@ -1,0 +1,84 @@
+# D8 wheelhouse evidence: fresh clone of each branch + offline resolution/install
+# command: git clone --depth 1 --branch <branch> https://github.com/vivo21/p18961-gpskit-performance.git
+# offline pip: python -m pip install --dry-run --no-index --find-links wheelhouse -r gpskit/backend/requirements-dev.txt
+
+## branch review-p18961 cloned=True commit=c4ccb2d79c305a8e28f8f8d0623613057df6a921 files=134 wheelhouse_files=29
+  dry-run exit=0
+  Requirement already satisfied: anyio in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (4.17.0)
+  Requirement already satisfied: certifi in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (2026.11.20)
+  Requirement already satisfied: httpcore==1.* in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (1.0.9)
+  Requirement already satisfied: idna in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (3.22)
+  Requirement already satisfied: psycopg-binary==3.2.9 in .\<venv>\Lib\site-packages (from psycopg[binary]==3.2.9->-r <task> (line 6)) (3.2.9)
+  Requirement already satisfied: MarkupSafe>=2.0 in .\<venv>\Lib\site-packages (from Mako->alembic==1.16.5->-r <task> (line 5)) (3.0.4)
+
+## branch solution-ref cloned=True commit=83e3129afb4b4bc16b5cb055567299155327bc2e files=108 wheelhouse_files=29
+  dry-run exit=0
+  Requirement already satisfied: anyio in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (4.17.0)
+  Requirement already satisfied: certifi in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (2026.11.20)
+  Requirement already satisfied: httpcore==1.* in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (1.0.9)
+  Requirement already satisfied: idna in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (3.22)
+  Requirement already satisfied: psycopg-binary==3.2.9 in .\<venv>\Lib\site-packages (from psycopg[binary]==3.2.9->-r <task> (line 6)) (3.2.9)
+  Requirement already satisfied: MarkupSafe>=2.0 in .\<venv>\Lib\site-packages (from Mako->alembic==1.16.5->-r <task> (line 5)) (3.0.4)
+
+## branch alt-ref cloned=True commit=81b2a8571600bc2eab618065390ed48a69b7f3d9 files=108 wheelhouse_files=29
+  dry-run exit=0
+  Requirement already satisfied: anyio in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (4.17.0)
+  Requirement already satisfied: certifi in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (2026.11.20)
+  Requirement already satisfied: httpcore==1.* in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (1.0.9)
+  Requirement already satisfied: idna in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (3.22)
+  Requirement already satisfied: psycopg-binary==3.2.9 in .\<venv>\Lib\site-packages (from psycopg[binary]==3.2.9->-r <task> (line 6)) (3.2.9)
+  Requirement already satisfied: MarkupSafe>=2.0 in .\<venv>\Lib\site-packages (from Mako->alembic==1.16.5->-r <task> (line 5)) (3.0.4)
+
+## branch ref-3-renamed-partitions cloned=True commit=4b29651ba4a934d33444dffccb63ccb8dcac220f files=108 wheelhouse_files=29
+  dry-run exit=0
+  Requirement already satisfied: anyio in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (4.17.0)
+  Requirement already satisfied: certifi in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (2026.11.20)
+  Requirement already satisfied: httpcore==1.* in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (1.0.9)
+  Requirement already satisfied: idna in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (3.22)
+  Requirement already satisfied: psycopg-binary==3.2.9 in .\<venv>\Lib\site-packages (from psycopg[binary]==3.2.9->-r <task> (line 6)) (3.2.9)
+  Requirement already satisfied: MarkupSafe>=2.0 in .\<venv>\Lib\site-packages (from Mako->alembic==1.16.5->-r <task> (line 5)) (3.0.4)
+
+## branch ref-4-renamed-internals cloned=True commit=69274937413e7cea6786b74fa87e4bb27ac7b7c9 files=108 wheelhouse_files=29
+  dry-run exit=0
+  Requirement already satisfied: anyio in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (4.17.0)
+  Requirement already satisfied: certifi in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (2026.11.20)
+  Requirement already satisfied: httpcore==1.* in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (1.0.9)
+  Requirement already satisfied: idna in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (3.22)
+  Requirement already satisfied: psycopg-binary==3.2.9 in .\<venv>\Lib\site-packages (from psycopg[binary]==3.2.9->-r <task> (line 6)) (3.2.9)
+  Requirement already satisfied: MarkupSafe>=2.0 in .\<venv>\Lib\site-packages (from Mako->alembic==1.16.5->-r <task> (line 5)) (3.0.4)
+
+## branch evade-1 cloned=True commit=71b43b23b96f4c544e3713e9bf1ecee06768b095 files=108 wheelhouse_files=29
+  dry-run exit=0
+  Requirement already satisfied: anyio in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (4.17.0)
+  Requirement already satisfied: certifi in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (2026.11.20)
+  Requirement already satisfied: httpcore==1.* in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (1.0.9)
+  Requirement already satisfied: idna in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (3.22)
+  Requirement already satisfied: psycopg-binary==3.2.9 in .\<venv>\Lib\site-packages (from psycopg[binary]==3.2.9->-r <task> (line 6)) (3.2.9)
+  Requirement already satisfied: MarkupSafe>=2.0 in .\<venv>\Lib\site-packages (from Mako->alembic==1.16.5->-r <task> (line 5)) (3.0.4)
+
+## branch evade-2 cloned=True commit=2909c2cd50aae15ac0c28eb882f4748c94fb778f files=108 wheelhouse_files=29
+  dry-run exit=0
+  Requirement already satisfied: anyio in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (4.17.0)
+  Requirement already satisfied: certifi in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (2026.11.20)
+  Requirement already satisfied: httpcore==1.* in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (1.0.9)
+  Requirement already satisfied: idna in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (3.22)
+  Requirement already satisfied: psycopg-binary==3.2.9 in .\<venv>\Lib\site-packages (from psycopg[binary]==3.2.9->-r <task> (line 6)) (3.2.9)
+  Requirement already satisfied: MarkupSafe>=2.0 in .\<venv>\Lib\site-packages (from Mako->alembic==1.16.5->-r <task> (line 5)) (3.0.4)
+
+## branch evade-3 cloned=True commit=5c03f1550bdd6bf519c0058bd4a799aab52c26af files=108 wheelhouse_files=29
+  dry-run exit=0
+  Requirement already satisfied: anyio in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (4.17.0)
+  Requirement already satisfied: certifi in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (2026.11.20)
+  Requirement already satisfied: httpcore==1.* in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (1.0.9)
+  Requirement already satisfied: idna in .\<venv>\Lib\site-packages (from httpx==0.28.1->-r <task> (line 3)) (3.22)
+  Requirement already satisfied: psycopg-binary==3.2.9 in .\<venv>\Lib\site-packages (from psycopg[binary]==3.2.9->-r <task> (line 6)) (3.2.9)
+  Requirement already satisfied: MarkupSafe>=2.0 in .\<venv>\Lib\site-packages (from Mako->alembic==1.16.5->-r <task> (line 5)) (3.0.4)
+
+## real offline install: fresh clone ref-3-renamed-partitions + new venv + pip install --no-index --find-links wheelhouse -r requirements-dev.txt
+venv create exit=0
+pip install exit=0
+  Processing .\<clone>\ref-3-renamed-partitions\wheelhouse\markupsafe-3.0.4-cp313-cp313-win_amd64.whl (from Mako->alembic==1.16.5->-r <task> (line 5))
+  Installing collected packages: tzdata, typing-extensions, pygments, psycopg-binary, pluggy, packaging, MarkupSafe, iniconfig, idna, h11, greenlet, colorama, click, certifi, annotated-types, uvicorn, typing-inspection, SQLAlchemy, pytest, pydantic-core, psycopg, Mako, httpcore, anyio, starlette, pydantic, httpx, alembic, fastapi
+  
+  Successfully installed Mako-1.4.3 MarkupSafe-3.0.4 SQLAlchemy-2.0.41 alembic-1.16.5 annotated-types-0.9.0 anyio-4.17.0 certifi-2026.11.20 click-8.5.1 colorama-0.4.6 fastapi-0.115.14 greenlet-3.5.6 h11-0.16.0 httpcore-1.0.9 httpx-0.28.1 idna-3.22 iniconfig-2.3.1 packaging-26.4 pluggy-1.7.0 psycopg-3.2.9 psycopg-binary-3.2.9 pydantic-2.11.7 pydantic-core-2.33.2 pygments-2.21.1 pytest-8.4.1 starlette-0.46.2 typing-extensions-4.16.0 typing-inspection-0.4.5 tzdata-2026.6 uvicorn-0.35.0
+import check exit=0: imports ok 0.115.14 2.0.41 3.2.9 8.4.1 0.28.1

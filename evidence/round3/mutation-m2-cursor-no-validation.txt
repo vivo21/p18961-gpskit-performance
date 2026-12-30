@@ -1,0 +1,53 @@
+# label: mutation-m2-cursor-no-validation
+# commit: 89c002c25170516e7bdefe59efb33b07689525b3
+# cmd: python verifier/run_verifier.py
+# scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref
+# exit: 1 elapsed: 88.7s
+..............................F.                                         [100%]
+================================== FAILURES ===================================
+_________ test_trajectory_keyset_pagination_has_no_duplicates_or_gaps _________
+
+client_fixture = <httpx.Client object at 0x000001A61F0D9310>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23432'
+
+    def test_trajectory_keyset_pagination_has_no_duplicates_or_gaps(client_fixture, fixture_dsn):
+        expected = [p["id"] for p in fetch_points(fixture_dsn, 8)]
+        assert len(expected) == 151
+        start = "2025-12-31T23:50:00Z"
+        end = "2026-01-01T00:15:00Z"
+        # TASK §3.4/§4.2：非法游标 → 422 INVALID_CURSOR。
+>       _error(
+            client_fixture.get(
+                "/api/vehicles/8/trajectory",
+                params={"start": start, "end": end, "limit": 37, "cursor": "not-a-valid-cursor"},
+                headers=auth_headers(ADMIN_KEY),
+            ),
+            422,
+            "INVALID_CURSOR",
+        )
+
+verifier\test_trajectory.py:98: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+response = <Response [200 OK]>, status = 422, code = 'INVALID_CURSOR'
+
+    def _error(response, status: int, code: str) -> dict:
+>       assert response.status_code == status, (
+            f"期望 HTTP {status}，实际 {response.status_code}: {response.text[:300]}"
+        )
+E       AssertionError: 期望 HTTP 422，实际 200: {"vehicle_id":8,"start":"2025-12-31T23:50:00Z","end":"2026-01-01T00:15:00Z","limit":37,"downsampled":false,"points":[{"id":8000000,"ts":"2025-12-31T23:50:00Z","lat":0.0,"lon":123.0,"speed_kmh":50.0,"heading":90.0,"mileage_km":null},{"id":8000001,"ts":"2025-12-31T23:50:10Z","lat":0.0,"lon":123.001249
+E       assert 200 == 422
+E        +  where 200 = <Response [200 OK]>.status_code
+
+verifier\test_trajectory.py:19: AssertionError
+============================== warnings summary ===============================
+test_export.py::test_export_memory_peak_is_bounded
+  <task> DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: <user> -
+=========================== short test summary info ===========================
+FAILED verifier\test_trajectory.py::test_trajectory_keyset_pagination_has_no_duplicates_or_gaps
+1 failed, 31 passed, 1 warning in 88.00s (0:01:27)
+RESULT: 31 passed, 1 failed, 0 skipped, total=32, elapsed=88.7s, exit=1

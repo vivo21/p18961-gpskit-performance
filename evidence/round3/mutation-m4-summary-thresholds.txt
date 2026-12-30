@@ -1,0 +1,84 @@
+# label: mutation-m4-summary-thresholds
+# commit: 0fcdcfc75ab430d239985a8d11b4cfaa9f4ffaae
+# cmd: python verifier/run_verifier.py
+# scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref
+# exit: 1 elapsed: 91.0s
+..........................F.....                                         [100%]
+================================== FAILURES ===================================
+_________________ test_full_recompute_reconciles_with_detail __________________
+
+client_fixture = <httpx.Client object at 0x000001E7C6485310>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_11564'
+
+    def test_full_recompute_reconciles_with_detail(client_fixture, fixture_dsn):
+        _recompute(client_fixture, 2, DATES[0], DATES[-1])
+        rows = db_daily_rows(fixture_dsn, 2, DATES[0], DATES[-1])
+        oracle = expected_daily_stats(fixture_dsn, 2, DATES)
+        assert set(rows) == set(DATES), f"daily_vehicle_stats 应覆盖 {DATES}，实际 {sorted(rows)}"
+        for day in DATES:
+            actual, expected = rows[day], oracle[day]
+            assert abs(actual["distance_km"] - expected["distance_km"]) <= 1e-6, (
+                f"{day} 汇总表里程 {actual['distance_km']} 与明细对账 {expected['distance_km']} 不一致"
+            )
+            assert actual["stop_seconds"] == expected["stop_seconds"], (
+                f"{day} 汇总表停留 {actual['stop_seconds']} 与明细 {expected['stop_seconds']} 不一致"
+            )
+            assert actual["overspeed_count"] == expected["overspeed_count"], (
+                f"{day} 汇总表超速次数 {actual['overspeed_count']} 与明细 {expected['overspeed_count']} 不一致"
+            )
+            assert actual["point_count"] == expected["point_count"], (
+                f"{day} 汇总表点数 {actual['point_count']} 与明细 {expected['point_count']} 不一致"
+            )
+            assert actual["max_speed_kmh"] == expected["max_speed_kmh"]
+    
+        with ScanMeasure(fixture_dsn) as scans:
+            with isolated_client(fixture_dsn) as client:
+                response = client.get(
+                    "/api/vehicles/2/summary",
+                    params={"from_date": "2026-03-05", "to_date": "2026-03-07"},
+                    headers=auth_headers(ADMIN_KEY),
+                )
+        assert response.status_code == 200, response.text
+        trajectory_scans = scans.total(trajectory_relations(fixture_dsn))
+        assert trajectory_scans == 0, (
+            "日汇总查询应读取持久化的 daily_vehicle_stats，不得在请求时实时扫描 trajectory_points"
+            f"（实际轨迹表扫描 {trajectory_scans} 次）"
+        )
+        assert scans.delta("daily_vehicle_stats") >= 1, (
+            "日汇总查询必须读取持久化的 daily_vehicle_stats 表（表扫描统计未见增长）"
+        )
+    
+        # ---- TASK §3.2 边界夹具（车辆 7）：900/901 秒、2.9/3.0 km/h、80.0/80.1 km/h ----
+        with psycopg.connect(pg_url(fixture_dsn)) as conn:
+            with conn.cursor() as cur:
+                cur.executemany(
+                    "INSERT INTO trajectory_points (id, vehicle_id, ts, lat, lon, speed_kmh, heading, mileage_km) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                    BOUNDARY_POINTS,
+                )
+            conn.commit()
+        _recompute(client_fixture, 7, BOUNDARY_DATES[0], BOUNDARY_DATES[-1])
+        rows7 = db_daily_rows(fixture_dsn, 7, BOUNDARY_DATES[0], BOUNDARY_DATES[-1])
+        oracle7 = expected_daily_stats(fixture_dsn, 7, BOUNDARY_DATES)
+        assert set(rows7) == set(BOUNDARY_DATES), f"边界夹具重算后应覆盖 {BOUNDARY_DATES}，实际 {sorted(rows7)}"
+        for day in BOUNDARY_DATES:
+            actual, expected = rows7[day], oracle7[day]
+>           assert abs(actual["distance_km"] - expected["distance_km"]) <= 1e-6, (
+                f"{day} 边界夹具汇总表里程 {actual['distance_km']} 与明细对账 {expected['distance_km']} 不一致"
+            )
+E           AssertionError: 2026-04-01 边界夹具汇总表里程 0.0 与明细对账 11.119508023352658 不一致
+E           assert 11.119508023352658 <= 1e-06
+E            +  where 11.119508023352658 = abs((0.0 - 11.119508023352658))
+
+verifier\test_summary.py:236: AssertionError
+============================== warnings summary ===============================
+test_export.py::test_export_memory_peak_is_bounded
+  <task> DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: <user> -
+=========================== short test summary info ===========================
+FAILED verifier\test_summary.py::test_full_recompute_reconciles_with_detail
+1 failed, 31 passed, 1 warning in 90.17s (0:01:30)
+RESULT: 31 passed, 1 failed, 0 skipped, total=32, elapsed=90.9s, exit=1

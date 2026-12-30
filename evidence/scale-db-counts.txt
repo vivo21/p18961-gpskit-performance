@@ -1,7 +1,10 @@
-# row counts of prepared scale databases (psql count(*) on 2000-vehicle / 31,283,100-point scale databases)
+# row counts of prepared databases (psql count(*) on scale tables)
 database | vehicles | trajectory_points | vehicle_latest_positions | daily_vehicle_stats
 gpskit_p18961_scale_base | 2000 | 31283100 | 2000 | 180900
 gpskit_p18961_scale_ref | 2000 | 31283100 | 2000 | 180910
 gpskit_p18961_scale_alt | 2000 | 31283100 | 2000 | 180910
 gpskit_p18961_scale_ev1 | 2000 | 31283100 | 2000 | 180910
-gpskit_p18961_scale_ref_fresh | 2000 | 31283100 | 2000 | 180910
+gpskit_p18961_scale_ref3 | 2000 | 31283100 | 2000 | 180910
+gpskit_p18961_small_ref3 | 50 | 103776 | 50 | 104
+
+ref3 facts: partitions=36 per_leaf_composite_indexes=36 parent_partitioned_index=0

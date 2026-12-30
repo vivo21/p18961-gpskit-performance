@@ -1,0 +1,16 @@
+# label: ref-4-renamed-internals
+# commit: 69274937413e7cea6786b74fa87e4bb27ac7b7c9
+# cmd: python verifier/run_verifier.py
+# scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref
+# exit: 0 elapsed: 88.4s
+................................                                         [100%]
+============================== warnings summary ===============================
+test_export.py::test_export_memory_peak_is_bounded
+  <task> DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: <user> -
+32 passed, 1 warning in 87.66s (0:01:27)
+RESULT: 32 passed, 0 failed, 0 skipped, total=32, elapsed=88.3s, exit=0
+RESULT: ALL 32 VERIFIER CASES PASSED

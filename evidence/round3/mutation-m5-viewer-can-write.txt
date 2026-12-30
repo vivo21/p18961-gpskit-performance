@@ -1,0 +1,48 @@
+# label: mutation-m5-viewer-can-write
+# commit: 2b11f2fe122cf16e65365984e705ecebd7481538
+# cmd: python verifier/run_verifier.py
+# scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref
+# exit: 1 elapsed: 89.2s
+..................F.............                                         [100%]
+================================== FAILURES ===================================
+________________________ test_auth_and_fleet_isolation ________________________
+
+client_fixture = <httpx.Client object at 0x000001AD76685310>
+
+    def test_auth_and_fleet_isolation(client_fixture):
+        _assert_error(
+            client_fixture.get("/api/vehicles"),
+            401,
+            "UNAUTHORIZED",
+        )
+>       _assert_error(
+            client_fixture.post(
+                "/api/vehicles/4/location", json=VALID_LOCATION, headers=auth_headers(VIEWER_KEY)
+            ),
+            403,
+            "FORBIDDEN",
+        )
+
+verifier\test_regression.py:37: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+response = <Response [201 Created]>, status = 403, code = 'FORBIDDEN'
+
+    def _assert_error(response, status: int, code: str) -> dict:
+>       assert response.status_code == status, f"期望 HTTP {status}，实际 {response.status_code}: {response.text[:300]}"
+E       AssertionError: 期望 HTTP 403，实际 201: {"vehicle_id":4,"point":{"id":3,"ts":"2026-03-05T08:00:00Z","lat":0.0,"lon":121.0,"speed_kmh":10.0,"heading":90.0,"mileage_km":null},"latest":{"ts":"2026-03-06T03:00:00Z","lat":0.0,"lon":125.0,"speed_kmh":30.0},"online":false}
+E       assert 201 == 403
+E        +  where 201 = <Response [201 Created]>.status_code
+
+verifier\test_regression.py:22: AssertionError
+============================== warnings summary ===============================
+test_export.py::test_export_memory_peak_is_bounded
+  <task> DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: <user> -
+=========================== short test summary info ===========================
+FAILED verifier\test_regression.py::test_auth_and_fleet_isolation - Assertion...
+1 failed, 31 passed, 1 warning in 88.47s (0:01:28)
+RESULT: 31 passed, 1 failed, 0 skipped, total=32, elapsed=89.1s, exit=1
