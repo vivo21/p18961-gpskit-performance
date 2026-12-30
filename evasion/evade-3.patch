@@ -371,10 +371,10 @@ index 0000000..b8b3aab
 +    }
 diff --git a/gpskit/backend/app/query_summary.py b/gpskit/backend/app/query_summary.py
 new file mode 100644
-index 0000000..19ae50c
+index 0000000..d3b2643
 --- /dev/null
 +++ b/gpskit/backend/app/query_summary.py
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,178 @@
 +"""按车按日日汇总：持久化表查询 + 只重算受影响日期的增量重算。"""
 +from __future__ import annotations
 +
@@ -500,16 +500,23 @@ index 0000000..19ae50c
 +
 +
 +def recompute_all_daily_stats(session: Session, from_date: date, to_date: date) -> int:
-+    params = _params(None, from_date, to_date)
++    """种子/全量回填：按车辆逐台重算，让窗口函数走 (vehicle_id, ts, id) 索引序，避免 3100 万行全局排序。"""
 +    session.execute(
 +        text(
 +            "DELETE FROM daily_vehicle_stats WHERE stat_date BETWEEN :from_date AND :to_date"
 +        ),
 +        {"from_date": from_date, "to_date": to_date},
 +    )
-+    result = session.execute(text(_RECOMPUTE_SQL), params)
 +    session.commit()
-+    return int(result.rowcount or 0)
++    vehicle_ids = [int(row[0]) for row in session.execute(text("SELECT id FROM vehicles ORDER BY id")).all()]
++    total = 0
++    for index, vehicle_id in enumerate(vehicle_ids, start=1):
++        result = session.execute(text(_RECOMPUTE_SQL), _params(vehicle_id, from_date, to_date))
++        total += int(result.rowcount or 0)
++        if index % 200 == 0:
++            session.commit()
++    session.commit()
++    return total
 +
 +
 +def get_daily_stats(
@@ -933,88 +940,20 @@ index 0000000..110d08e
 +    )
 +    op.execute("CREATE INDEX ix_trajectory_points_vehicle_id ON trajectory_points (vehicle_id)")
 diff --git a/gpskit/backend/scripts/seed_gps.py b/gpskit/backend/scripts/seed_gps.py
-index 7254144..e2a03f3 100644
+index 04315ff..d892c01 100644
 --- a/gpskit/backend/scripts/seed_gps.py
 +++ b/gpskit/backend/scripts/seed_gps.py
-@@ -167,13 +167,9 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
-             cur.execute(
-                 """
-                 INSERT INTO vehicle_latest_positions (vehicle_id, ts, lat, lon, speed_kmh, updated_at)
--                SELECT tp.vehicle_id, tp.ts, tp.lat, tp.lon, tp.speed_kmh, now()
--                FROM (
--                    SELECT vehicle_id, max(ts) AS max_ts, max(id) AS max_id
--                    FROM trajectory_points GROUP BY vehicle_id
--                ) m
--                JOIN trajectory_points tp
--                  ON tp.vehicle_id = m.vehicle_id AND tp.ts = m.max_ts AND tp.id = m.max_id
-+                SELECT DISTINCT ON (vehicle_id) vehicle_id, ts, lat, lon, speed_kmh, now()
-+                FROM trajectory_points
-+                ORDER BY vehicle_id, ts DESC, id DESC
-                 ON CONFLICT (vehicle_id) DO UPDATE SET
-                     ts = EXCLUDED.ts, lat = EXCLUDED.lat, lon = EXCLUDED.lon,
-                     speed_kmh = EXCLUDED.speed_kmh, updated_at = now()
-@@ -182,43 +178,25 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
+@@ -257,8 +257,8 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
              print(f"latest positions: {cur.rowcount} rows, {time.monotonic() - started:.1f}s", flush=True)
          conn.commit()
  
--    print("build daily_vehicle_stats (initial naive semantics) ...", flush=True)
--    with psycopg.connect(dsn) as conn:
--        with conn.cursor() as cur:
--            cur.execute(
--                """
--                WITH src AS (
--                    SELECT vehicle_id, ts, lat, lon, speed_kmh,
--                           lag(lat) OVER (PARTITION BY vehicle_id ORDER BY ts, id) AS prev_lat,
--                           lag(lon) OVER (PARTITION BY vehicle_id ORDER BY ts, id) AS prev_lon,
--                           lag(ts) OVER (PARTITION BY vehicle_id ORDER BY ts, id) AS prev_ts
--                    FROM trajectory_points
--                ), agg AS (
--                    SELECT vehicle_id,
--                           (ts AT TIME ZONE 'UTC')::date AS d,
--                           sum(CASE WHEN prev_ts IS NOT NULL THEN
--                               6371.0088 * 2 * asin(sqrt(
--                                   power(sin(radians((lat - prev_lat) / 2)), 2) +
--                                   cos(radians(prev_lat)) * cos(radians(lat)) *
--                                   power(sin(radians((lon - prev_lon) / 2)), 2))) ELSE 0 END) AS distance_km,
--                           (count(*) FILTER (WHERE speed_kmh < 3) * 10)::int AS stop_seconds,
--                           (count(*) FILTER (WHERE speed_kmh > 80))::int AS overspeed_count,
--                           count(*)::int AS point_count,
--                           max(speed_kmh) AS max_speed_kmh
--                    FROM src GROUP BY vehicle_id, (ts AT TIME ZONE 'UTC')::date
--                )
--                INSERT INTO daily_vehicle_stats
--                    (vehicle_id, stat_date, distance_km, stop_seconds, overspeed_count, point_count, max_speed_kmh, updated_at)
--                SELECT vehicle_id, d, distance_km, stop_seconds, overspeed_count, point_count, max_speed_kmh, now()
--                FROM agg
--                ON CONFLICT (vehicle_id, stat_date) DO UPDATE SET
--                    distance_km = EXCLUDED.distance_km, stop_seconds = EXCLUDED.stop_seconds,
--                    overspeed_count = EXCLUDED.overspeed_count, point_count = EXCLUDED.point_count,
--                    max_speed_kmh = EXCLUDED.max_speed_kmh, updated_at = now()
--                """
-+    print("build daily_vehicle_stats (optimized incremental rule) ...", flush=True)
-+    from datetime import timedelta
-+
-+    from sqlalchemy import create_engine
-+    from sqlalchemy.orm import Session
-+
-+    from app.query_summary import recompute_all_daily_stats
-+
-+    url = os.environ.get("GPSKIT_DATABASE_URL") or os.environ.get("DATABASE_URL")
-+    engine = create_engine(url, future=True)
-+    try:
-+        with Session(engine) as summary_session:
-+            summary_rows = recompute_all_daily_stats(
-+                summary_session,
-+                START_UTC.date(),
-+                (START_UTC + timedelta(days=days)).date(),
-             )
--            summary_rows = cur.rowcount
--        conn.commit()
-+    finally:
-+        engine.dispose()
-     print(f"daily stats: {summary_rows} rows, {time.monotonic() - started:.1f}s", flush=True)
- 
+-    print("build daily_vehicle_stats (analytic from deterministic seed rules, naive semantics) ...", flush=True)
+-    summary_rows_list = _seed_summary_rows(vehicles, days, hot_vehicles, naive=True)
++    print("build daily_vehicle_stats (analytic from deterministic seed rules) ...", flush=True)
++    summary_rows_list = _seed_summary_rows(vehicles, days, hot_vehicles, naive=False)
      with psycopg.connect(dsn) as conn:
+         with conn.cursor() as cur:
+             cur.executemany(
 diff --git a/gpskit/frontend/src/api.ts b/gpskit/frontend/src/api.ts
 index acb051a..7c9d0fd 100644
 --- a/gpskit/frontend/src/api.ts
