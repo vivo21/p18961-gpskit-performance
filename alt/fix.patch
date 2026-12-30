@@ -956,7 +956,7 @@ index 0000000..9d4b70e
 +    op.execute("DROP INDEX IF EXISTS ix_trajectory_vehicle_ts")
 +    op.execute("DROP INDEX IF EXISTS ix_trajectory_ts_brin")
 diff --git a/gpskit/backend/scripts/seed_gps.py b/gpskit/backend/scripts/seed_gps.py
-index 04315ff..d892c01 100644
+index faadc85..13b28a1 100644
 --- a/gpskit/backend/scripts/seed_gps.py
 +++ b/gpskit/backend/scripts/seed_gps.py
 @@ -257,8 +257,8 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:

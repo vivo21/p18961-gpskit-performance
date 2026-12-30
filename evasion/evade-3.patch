@@ -940,7 +940,7 @@ index 0000000..110d08e
 +    )
 +    op.execute("CREATE INDEX ix_trajectory_points_vehicle_id ON trajectory_points (vehicle_id)")
 diff --git a/gpskit/backend/scripts/seed_gps.py b/gpskit/backend/scripts/seed_gps.py
-index 04315ff..d892c01 100644
+index faadc85..13b28a1 100644
 --- a/gpskit/backend/scripts/seed_gps.py
 +++ b/gpskit/backend/scripts/seed_gps.py
 @@ -257,8 +257,8 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
