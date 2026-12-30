@@ -1,6 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
-import { api } from '../api';
-import type { SummaryResponse } from '../types';
+import { useSummary } from '../features/summary/useSummary';
 
 function formatMinutes(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
@@ -9,39 +7,7 @@ function formatMinutes(seconds: number): string {
 }
 
 export function SummaryPanel({ vehicleId }: { vehicleId: number | null }) {
-  const [summary, setSummary] = useState<SummaryResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const load = useCallback(() => {
-    if (!vehicleId) {
-      setSummary(null);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    api
-      .summary(vehicleId)
-      .then(setSummary)
-      .catch((exc: unknown) => setError(exc instanceof Error ? exc.message : '加载汇总失败'))
-      .finally(() => setLoading(false));
-  }, [vehicleId]);
-
-  useEffect(load, [load]);
-
-  const recompute = async () => {
-    if (!vehicleId || !summary) return;
-    setMessage(null);
-    setError(null);
-    try {
-      const result = await api.recompute(vehicleId, summary.from_date, summary.to_date);
-      setMessage(`已重算 ${result.rows} 天`);
-      load();
-    } catch (exc: unknown) {
-      setError(exc instanceof Error ? exc.message : '重算失败');
-    }
-  };
+  const { summary, loading, error, message, recompute } = useSummary(vehicleId);
 
   return (
     <section aria-label="日汇总" className="panel">
