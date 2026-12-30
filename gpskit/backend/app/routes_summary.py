@@ -1,4 +1,4 @@
-"""按车按日日汇总。"""
+"""按车按日日汇总（优化版：读取持久化表 + 增量重算）。"""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from . import services
+from . import query_summary, services
 from .config import get_settings
 from .db import get_session
 from .deps import AuthContext, ensure_fleet_access, require_key, require_write
@@ -40,7 +40,7 @@ def get_summary(
     row = services.vehicle_row(session, vehicle_id)
     ensure_fleet_access(ctx, row)
     start, end = _resolve_dates(from_date, to_date)
-    return services.summary_naive(session, vehicle_id, start, end)
+    return query_summary.get_daily_stats(session, vehicle_id, start, end)
 
 
 @router.post("/{vehicle_id}/summary/recompute")
@@ -53,5 +53,4 @@ def recompute_summary(
     row = services.vehicle_row(session, vehicle_id)
     ensure_fleet_access(ctx, row)
     start, end = _resolve_dates(payload.from_date, payload.to_date)
-    # 初始实现：日汇总在查询时实时计算，没有增量重算命令。
-    raise AppError("NOT_IMPLEMENTED", "日汇总增量重算尚未实现", 501, {"from_date": start.isoformat()})
+    return query_summary.recompute_daily_stats(session, vehicle_id, start, end)

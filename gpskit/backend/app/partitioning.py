@@ -1,9 +1,10 @@
-"""月份分区维护（初始实现尚未做分区）。"""
+"""月份分区维护（优化版：按月 RANGE 分区，DDL 幂等）。"""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timezone
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .errors import AppError
@@ -52,8 +53,28 @@ def month_range(start: Month, end: Month) -> list[Month]:
 
 
 def ensure_partitions(session: Session, start: Month, end: Month) -> dict:
-    return {"created": [], "existing": [], "months": [m.name() for m in month_range(start, end)]}
+    created: list[str] = []
+    existing: list[str] = []
+    for month in month_range(start, end):
+        name = month.name()
+        present = session.execute(
+            text("SELECT to_regclass(:name) IS NOT NULL"), {"name": f"public.{name}"}
+        ).scalar_one()
+        if present:
+            existing.append(name)
+            continue
+        lower = datetime(month.year, month.month, 1, tzinfo=timezone.utc)
+        upper = datetime.combine(month.next_first_day(), datetime.min.time(), tzinfo=timezone.utc)
+        sql = (
+            f'CREATE TABLE IF NOT EXISTS {name} PARTITION OF trajectory_points '
+            f"FOR VALUES FROM ('{lower.isoformat()}') TO ('{upper.isoformat()}')"
+        )
+        session.execute(text(sql))
+        created.append(name)
+    return {"engine": "monthly-partitions", "created": created, "existing": existing}
 
 
 def maintain(session: Session, start: Month, end: Month) -> dict:
-    raise AppError("NOT_IMPLEMENTED", "月份分区维护尚未实现", 501)
+    result = ensure_partitions(session, start, end)
+    session.commit()
+    return result

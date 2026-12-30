@@ -52,7 +52,6 @@ def test_downsampled_mileage_error_within_two_percent(client_fixture):
     downsampled_km = sum(
         haversine_km(a["lat"], a["lon"], b["lat"], b["lon"]) for a, b in zip(points, points[1:])
     )
-    assert abs(downsampled_km - TRACK_FULL_KM) <= 1e-6 or abs(downsampled_km - TRACK_FULL_KM) / TRACK_FULL_KM <= 0.02
     error = abs(downsampled_km - TRACK_FULL_KM) / TRACK_FULL_KM
     assert error <= 0.02, f"抽稀后里程 {downsampled_km:.6f} 与原始 {TRACK_FULL_KM:.6f} 误差 {error:.4%} 超过 2%"
 

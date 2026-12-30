@@ -1,10 +1,10 @@
-"""车辆列表、详情与位置上报。"""
+"""车辆列表、详情与位置上报（优化版：列表单查询 + 最新位置 upsert）。"""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from . import services
+from . import query_latest, services
 from .db import get_session
 from .deps import AuthContext, ensure_fleet_access, require_key, require_write
 from .schemas import LocationReport
@@ -21,7 +21,7 @@ def list_vehicles(
     session: Session = Depends(get_session),
 ):
     effective_fleet = ctx.fleet if ctx.fleet != "*" else (fleet or "*")
-    return services.list_vehicles(session, fleet=effective_fleet, limit=limit, offset=offset)
+    return query_latest.list_vehicles(session, fleet=effective_fleet, limit=limit, offset=offset)
 
 
 @router.get("/{vehicle_id}")
@@ -32,7 +32,7 @@ def get_vehicle(
 ):
     row = services.vehicle_row(session, vehicle_id)
     ensure_fleet_access(ctx, row)
-    return services.vehicle_detail(session, vehicle_id)
+    return query_latest.vehicle_detail(session, vehicle_id)
 
 
 @router.post("/{vehicle_id}/location", status_code=201)
@@ -44,4 +44,4 @@ def report_location(
 ):
     row = services.vehicle_row(session, vehicle_id)
     ensure_fleet_access(ctx, row)
-    return services.report_location(session, vehicle_id, payload)
+    return query_latest.report_location(session, vehicle_id, payload)

@@ -1,13 +1,14 @@
-"""轨迹查询与地图抽稀。"""
+"""轨迹查询与地图抽稀（优化版：键集分页 + 服务端 1 分钟抽稀）。"""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from . import services
+from . import query_trajectory, services
 from .config import get_settings
 from .db import get_session
 from .deps import AuthContext, ensure_fleet_access, require_key
+from .errors import AppError
 
 router = APIRouter(prefix="/api/vehicles", tags=["trajectory"])
 
@@ -28,22 +29,10 @@ def get_trajectory(
     settings = get_settings()
     effective_limit = limit or settings.trajectory_default_limit
     if effective_limit > settings.trajectory_max_limit:
-        from .errors import AppError
-
-        raise AppError(
-            "VALIDATION_ERROR",
-            f"limit 不能超过 {settings.trajectory_max_limit}",
-            422,
-        )
-    window_start, window_end = services.resolve_window_naive(start, end)
-    return services.trajectory_page(
-        session,
-        vehicle_id,
-        window_start,
-        window_end,
-        cursor,
-        effective_limit,
-        downsample,
+        raise AppError("VALIDATION_ERROR", f"limit 不能超过 {settings.trajectory_max_limit}", 422)
+    window_start, window_end = services.resolve_window(start, end, required=True)
+    return query_trajectory.trajectory_page(
+        session, vehicle_id, window_start, window_end, cursor, effective_limit, downsample
     )
 
 
@@ -58,5 +47,5 @@ def get_track(
 ):
     row = services.vehicle_row(session, vehicle_id)
     ensure_fleet_access(ctx, row)
-    window_start, window_end = services.resolve_window_naive(start, end)
-    return services.track(session, vehicle_id, window_start, window_end, downsample)
+    window_start, window_end = services.resolve_window(start, end, required=False)
+    return query_trajectory.track(session, vehicle_id, window_start, window_end, downsample)

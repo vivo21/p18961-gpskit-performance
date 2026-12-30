@@ -1,15 +1,15 @@
-"""轨迹导出（NDJSON）。"""
+"""轨迹导出（优化版：先统计行数并按上限拒绝，再以服务端游标流式输出）。"""
 from __future__ import annotations
 
-import json
-
-from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy import text
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from . import services
+from . import query_export, services
+from .config import get_settings
 from .db import get_session
 from .deps import AuthContext, ensure_fleet_access, require_key
+from .errors import AppError
 
 router = APIRouter(prefix="/api/vehicles", tags=["export"])
 
@@ -24,38 +24,18 @@ def export_trajectory(
 ):
     row = services.vehicle_row(session, vehicle_id)
     ensure_fleet_access(ctx, row)
-    window_start, window_end = services.resolve_window_naive(start, end)
-    rows = (
-        session.execute(
-            text(
-                "SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points "
-                "WHERE vehicle_id = :vid AND ts >= :start AND ts <= :end ORDER BY ts, id"
-            ),
-            {"vid": vehicle_id, "start": window_start, "end": window_end},
+    window_start, window_end = services.resolve_window(start, end, required=True)
+    settings = get_settings()
+    rows = query_export.count_export_rows(session, vehicle_id, window_start, window_end)
+    if rows > settings.export_max_points:
+        raise AppError(
+            "EXPORT_LIMIT_EXCEEDED",
+            f"导出点数 {rows} 超过上限 {settings.export_max_points}，请缩小时间窗",
+            413,
+            {"limit": settings.export_max_points, "rows": rows},
         )
-        .mappings()
-        .all()
-    )
-    lines = []
-    for r in rows:
-        lines.append(
-            json.dumps(
-                {
-                    "id": int(r["id"]),
-                    "ts": services.iso(r["ts"]),
-                    "lat": float(r["lat"]),
-                    "lon": float(r["lon"]),
-                    "speed_kmh": float(r["speed_kmh"]),
-                    "heading": None if r["heading"] is None else float(r["heading"]),
-                    "mileage_km": None if r["mileage_km"] is None else float(r["mileage_km"]),
-                },
-                ensure_ascii=False,
-                separators=(",", ":"),
-            )
-        )
-    body = ("\n".join(lines) + ("\n" if lines else "")).encode("utf-8")
-    return Response(
-        content=body,
+    return StreamingResponse(
+        query_export.iter_export_lines(session, vehicle_id, window_start, window_end),
         media_type="application/x-ndjson",
         headers={"Content-Disposition": f'attachment; filename="trajectory-{vehicle_id}.ndjson"'},
     )

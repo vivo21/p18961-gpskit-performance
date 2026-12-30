@@ -143,42 +143,31 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
             )
             print(f"latest positions: {cur.rowcount} rows, {time.monotonic() - started:.1f}s", flush=True)
 
-            print("build daily_vehicle_stats (initial naive semantics) ...", flush=True)
-            cur.execute(
-                """
-                WITH src AS (
-                    SELECT vehicle_id, ts, lat, lon, speed_kmh,
-                           lag(lat) OVER (PARTITION BY vehicle_id ORDER BY ts, id) AS prev_lat,
-                           lag(lon) OVER (PARTITION BY vehicle_id ORDER BY ts, id) AS prev_lon,
-                           lag(ts) OVER (PARTITION BY vehicle_id ORDER BY ts, id) AS prev_ts
-                    FROM trajectory_points
-                ), agg AS (
-                    SELECT vehicle_id,
-                           (ts AT TIME ZONE 'UTC')::date AS d,
-                           sum(CASE WHEN prev_ts IS NOT NULL THEN
-                               6371.0088 * 2 * asin(sqrt(
-                                   power(sin(radians((lat - prev_lat) / 2)), 2) +
-                                   cos(radians(prev_lat)) * cos(radians(lat)) *
-                                   power(sin(radians((lon - prev_lon) / 2)), 2)))) ELSE 0 END) AS distance_km,
-                           (count(*) FILTER (WHERE speed_kmh < 3) * 10)::int AS stop_seconds,
-                           (count(*) FILTER (WHERE speed_kmh > 80))::int AS overspeed_count,
-                           count(*)::int AS point_count,
-                           max(speed_kmh) AS max_speed_kmh
-                    FROM src GROUP BY vehicle_id, (ts AT TIME ZONE 'UTC')::date
-                )
-                INSERT INTO daily_vehicle_stats
-                    (vehicle_id, stat_date, distance_km, stop_seconds, overspeed_count, point_count, max_speed_kmh, updated_at)
-                SELECT vehicle_id, d, distance_km, stop_seconds, overspeed_count, point_count, max_speed_kmh, now()
-                FROM agg
-                ON CONFLICT (vehicle_id, stat_date) DO UPDATE SET
-                    distance_km = EXCLUDED.distance_km, stop_seconds = EXCLUDED.stop_seconds,
-                    overspeed_count = EXCLUDED.overspeed_count, point_count = EXCLUDED.point_count,
-                    max_speed_kmh = EXCLUDED.max_speed_kmh, updated_at = now()
-                """
-            )
-            print(f"daily stats: {cur.rowcount} rows, {time.monotonic() - started:.1f}s", flush=True)
         conn.commit()
 
+    print("build daily_vehicle_stats (optimized incremental rule) ...", flush=True)
+    from datetime import date
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.query_summary import recompute_all_daily_stats
+
+    url = os.environ.get("GPSKIT_DATABASE_URL") or os.environ.get("DATABASE_URL")
+    engine = create_engine(url, future=True)
+    summary_rows = 0
+    try:
+        with Session(engine) as summary_session:
+            summary_rows = recompute_all_daily_stats(
+                summary_session,
+                START_UTC.date(),
+                (START_UTC + timedelta(days=days)).date(),
+            )
+    finally:
+        engine.dispose()
+    print(f"daily stats: {summary_rows} rows, {time.monotonic() - started:.1f}s", flush=True)
+
+    with psycopg.connect(dsn) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT count(*) FROM trajectory_points")
             point_count = cur.fetchone()[0]
@@ -188,7 +177,11 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
             summary_count = cur.fetchone()[0]
             cur.execute("SELECT count(*) FROM vehicle_latest_positions")
             latest_count = cur.fetchone()[0]
-            cur.execute("SELECT pg_size_pretty(pg_total_relation_size('trajectory_points'))")
+            cur.execute(
+                "SELECT pg_size_pretty(COALESCE(("
+                "SELECT sum(pg_total_relation_size(c.oid)) FROM pg_class c "
+                "WHERE c.relname = 'trajectory_points' OR c.relname LIKE 'trajectory_points_y%'), 0))"
+            )
             table_size = cur.fetchone()[0]
 
     elapsed = time.monotonic() - started
