@@ -110,20 +110,24 @@ def main() -> None:
     except Exception as exc:  # noqa: BLE001
         print("deep page: ERROR", exc)
 
-    # 3) 列表 200 辆查询数与耗时
+    # 3) 列表 200 辆：表扫描增量（pg_stat_user_tables，与 ORM/驱动无关）与耗时
     try:
-        started = time.perf_counter()
-        with support.count_select_statements() as statements:
-            response = client.get("/api/vehicles", params={"limit": 200, "offset": 0}, headers=HEADERS)
-        elapsed = time.perf_counter() - started
+        db_dsn = support.pg_url(dsn)
+        with support.ScanMeasure(db_dsn) as scans:
+            with support.isolated_client(dsn) as iso:
+                started = time.perf_counter()
+                response = iso.get("/api/vehicles", params={"limit": 200, "offset": 0}, headers=HEADERS)
+                elapsed = time.perf_counter() - started
         body = response.json() if response.status_code == 200 else {}
         print(
-            "list200: status=%d items=%s total=%s selects=%d elapsed_s=%.4f"
+            "list200: status=%d items=%s total=%s trajectory_scans=%d latest_scans=%d vehicles_scans=%d elapsed_s=%.4f"
             % (
                 response.status_code,
                 len(body.get("items", [])),
                 body.get("total"),
-                len(statements),
+                scans.total(support.trajectory_relations(db_dsn)),
+                scans.delta("vehicle_latest_positions"),
+                scans.delta("vehicles"),
                 elapsed,
             )
         )
@@ -169,9 +173,11 @@ def main() -> None:
 
         with psycopg.connect(support.pg_url(dsn)) as conn:
             with conn.cursor() as cur:
+                rels = sorted(support.trajectory_relations(support.pg_url(dsn)))
                 cur.execute(
                     "SELECT pg_size_pretty(COALESCE((SELECT sum(pg_total_relation_size(c.oid)) FROM pg_class c "
-                    "WHERE c.relname = 'trajectory_points' OR c.relname LIKE 'trajectory_points_y%'), 0))"
+                    "WHERE c.relname = ANY(%s)), 0))",
+                    (rels,),
                 )
                 size = cur.fetchone()[0]
                 cur.execute("SELECT count(*) FROM trajectory_points")
