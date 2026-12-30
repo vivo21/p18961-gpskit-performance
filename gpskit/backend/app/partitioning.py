@@ -1,13 +1,15 @@
-"""月份分区维护（优化版：按月 RANGE 分区，DDL 幂等）。"""
+"""第二套正确实现的“分区维护”等价物：单表 + BRIN(ts)，维护命令保证 BRIN 存在且有效（幂等）。"""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .errors import AppError
+
+BRIN_INDEX = "ix_trajectory_ts_brin"
 
 
 @dataclass(frozen=True)
@@ -52,26 +54,43 @@ def month_range(start: Month, end: Month) -> list[Month]:
     return months
 
 
-def ensure_partitions(session: Session, start: Month, end: Month) -> dict:
-    created: list[str] = []
-    existing: list[str] = []
-    for month in month_range(start, end):
-        name = month.name()
-        present = session.execute(
-            text("SELECT to_regclass(:name) IS NOT NULL"), {"name": f"public.{name}"}
-        ).scalar_one()
-        if present:
-            existing.append(name)
-            continue
-        lower = datetime(month.year, month.month, 1, tzinfo=timezone.utc)
-        upper = datetime.combine(month.next_first_day(), datetime.min.time(), tzinfo=timezone.utc)
-        sql = (
-            f'CREATE TABLE IF NOT EXISTS {name} PARTITION OF trajectory_points '
-            f"FOR VALUES FROM ('{lower.isoformat()}') TO ('{upper.isoformat()}')"
+def _brin_state(session: Session) -> dict:
+    row = (
+        session.execute(
+            text(
+                """
+                SELECT i.relname, x.indisvalid
+                FROM pg_class i
+                JOIN pg_index x ON x.indexrelid = i.oid
+                JOIN pg_class t ON t.oid = x.indrelid
+                JOIN pg_am am ON am.oid = i.relam
+                WHERE t.relname = 'trajectory_points' AND am.amname = 'brin'
+                  AND pg_get_indexdef(i.oid) LIKE '%(ts)%'
+                ORDER BY i.relname LIMIT 1
+                """
+            )
         )
-        session.execute(text(sql))
-        created.append(name)
-    return {"engine": "monthly-partitions", "created": created, "existing": existing}
+        .mappings()
+        .first()
+    )
+    return {"exists": row is not None, "valid": bool(row["indisvalid"]) if row else False, "name": row["relname"] if row else None}
+
+
+def ensure_partitions(session: Session, start: Month, end: Month) -> dict:
+    # 单表方案不需要月份子表；这里确认 BRIN 索引存在并在缺失时补建。
+    state = _brin_state(session)
+    created: list[str] = []
+    if not state["exists"]:
+        session.execute(
+            text(f"CREATE INDEX {BRIN_INDEX} ON trajectory_points USING brin (ts) WITH (pages_per_range = 32)")
+        )
+        created.append(BRIN_INDEX)
+    return {
+        "engine": "single-table-brin",
+        "created": created,
+        "existing": [BRIN_INDEX],
+        "months_covered": [m.name() for m in month_range(start, end)],
+    }
 
 
 def maintain(session: Session, start: Month, end: Month) -> dict:

@@ -46,6 +46,22 @@ def _driver_name(vehicle_id: int) -> str:
     return name
 
 
+def _recreate_index(cur, name: str, definition: str) -> None:
+    """种子灌数期间先删非主键索引，灌完再重建（结果与逐行维护索引完全一致，但快很多）。"""
+    known = {
+        "ix_trajectory_points_vehicle_id": "CREATE INDEX ix_trajectory_points_vehicle_id ON trajectory_points (vehicle_id)",
+        "ix_trajectory_points_vehicle_ts_id": "CREATE INDEX ix_trajectory_points_vehicle_ts_id ON trajectory_points (vehicle_id, ts, id)",
+        "ix_trajectory_ts_brin": "CREATE INDEX ix_trajectory_ts_brin ON trajectory_points USING brin (ts) WITH (pages_per_range = 32)",
+        "ix_trajectory_vehicle_ts": "CREATE INDEX ix_trajectory_vehicle_ts ON trajectory_points (vehicle_id, ts, id)",
+    }
+    sql = known.get(name)
+    if sql is None:
+        sql = definition.replace(" ON ONLY public.trajectory_points", " ON public.trajectory_points").replace(
+            " ON ONLY trajectory_points", " ON trajectory_points"
+        )
+    cur.execute(sql)
+
+
 def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
     started = time.monotonic()
     hot_vehicles = min(hot_vehicles, vehicles)
@@ -63,6 +79,18 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
             cur.execute(
                 "TRUNCATE trajectory_points, vehicle_latest_positions, daily_vehicle_stats, "
                 "drivers, vehicles RESTART IDENTITY CASCADE"
+            )
+            cur.execute(
+                "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'trajectory_points' "
+                "AND indexname NOT LIKE %s ORDER BY indexname",
+                ("%_pkey",),
+            )
+            index_defs = cur.fetchall()
+            for idx_name, _idx_def in index_defs:
+                cur.execute(f'DROP INDEX IF EXISTS "{idx_name}"')
+            print(
+                "secondary indexes dropped for bulk load: " + ", ".join(r[0] for r in index_defs),
+                flush=True,
             )
             vehicle_rows = []
             driver_rows = []
@@ -127,6 +155,12 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
                 )
                 print(f"cold rows inserted: {cur.rowcount}, {time.monotonic() - started:.1f}s", flush=True)
 
+            for idx_name, idx_def in index_defs:
+                _recreate_index(cur, idx_name, idx_def)
+            print(
+                f"secondary indexes rebuilt: {len(index_defs)}, {time.monotonic() - started:.1f}s",
+                flush=True,
+            )
             cur.execute("SELECT setval('trajectory_points_id_seq', %s, true)", (total_points,))
 
             print("build vehicle_latest_positions ...", flush=True)
