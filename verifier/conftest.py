@@ -75,10 +75,7 @@ def prepared():
     print(f"[setup] fixture db={fixture_name} points={fixture_info['points']} t={time.monotonic() - started:.1f}s", flush=True)
 
     reuse = os.environ.get("GPSKIT_SCALE_DSN")
-    if os.environ.get("GPSKIT_VERIFY_DEV_FAST") == "1":
-        scale_dsn = fixture_dsn
-        scale_reused = True
-    elif reuse:
+    if reuse:
         scale_dsn = _to_sa_url(reuse)
         _check_seed(scale_dsn)
         scale_reused = True
