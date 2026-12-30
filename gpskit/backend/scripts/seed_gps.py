@@ -274,6 +274,13 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
     summary_rows = len(summary_rows_list)
     print(f"daily stats: {summary_rows} rows, {time.monotonic() - started:.1f}s", flush=True)
 
+    print("ANALYZE tables for stable query plans ...", flush=True)
+    with psycopg.connect(dsn) as conn:
+        with conn.cursor() as cur:
+            cur.execute("ANALYZE")
+        conn.commit()
+    print(f"analyze done, {time.monotonic() - started:.1f}s", flush=True)
+
     with psycopg.connect(dsn) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT count(*) FROM trajectory_points")
