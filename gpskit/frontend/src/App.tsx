@@ -1,36 +1,51 @@
 import { useEffect, useMemo, useState } from 'react';
+import { api } from './api';
 import { ExportPanel } from './components/ExportPanel';
 import { SummaryPanel } from './components/SummaryPanel';
 import { TrackChart } from './components/TrackChart';
 import { VehicleTable } from './components/VehicleTable';
-import { useTrack } from './features/track/useTrack';
 import { useVehicles } from './hooks/useVehicles';
+import type { Point } from './types';
 
 export default function App() {
   const { vehicles, total, loading, error, reload } = useVehicles();
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [points, setPoints] = useState<Point[]>([]);
   const [trackStart, setTrackStart] = useState('');
   const [trackEnd, setTrackEnd] = useState('');
+  const [trackLoading, setTrackLoading] = useState(false);
+  const [trackError, setTrackError] = useState<string | null>(null);
   const [downsample, setDownsample] = useState(true);
 
   useEffect(() => {
     if (!selectedId) {
-      setTrackStart('');
-      setTrackEnd('');
+      setPoints([]);
       return;
     }
+    let cancelled = false;
     const end = new Date();
     const start = new Date(end.getTime() - 24 * 3600 * 1000);
     setTrackStart(start.toISOString());
     setTrackEnd(end.toISOString());
+    setTrackLoading(true);
+    setTrackError(null);
+    api
+      .trajectory(selectedId, start.toISOString(), end.toISOString())
+      .then((result) => {
+        if (cancelled) return;
+        setPoints(result.points);
+      })
+      .catch((exc: unknown) => {
+        if (cancelled) return;
+        setTrackError(exc instanceof Error ? exc.message : '加载轨迹失败');
+      })
+      .finally(() => {
+        if (!cancelled) setTrackLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [selectedId]);
-
-  const {
-    points,
-    loading: trackLoading,
-    error: trackError,
-    serverDownsampled,
-  } = useTrack(selectedId, trackStart, trackEnd, downsample);
 
   const selected = useMemo(
     () => vehicles.find((vehicle) => vehicle.id === selectedId) ?? null,
@@ -64,8 +79,9 @@ export default function App() {
         <>
           <TrackChart
             points={points}
+            start={trackStart}
+            end={trackEnd}
             downsample={downsample}
-            serverDownsampled={serverDownsampled}
             onToggleDownsample={setDownsample}
             loading={trackLoading}
             error={trackError}
