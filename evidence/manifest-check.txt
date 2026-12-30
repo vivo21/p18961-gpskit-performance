@@ -1,0 +1,2 @@
+manifest entries=130 tracked=130 checked=130 bad=0
+manifest-check=PASS
