@@ -8,8 +8,11 @@ from __future__ import annotations
 import math
 import os
 import re
+import shutil
+import socket
 import subprocess
 import sys
+import tempfile
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -18,6 +21,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 from zoneinfo import ZoneInfo
 
+import httpx
 import psycopg
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -120,6 +124,103 @@ def run_maintenance(dsn: str, start: str, end: str) -> subprocess.CompletedProce
         text=True,
         timeout=300,
     )
+
+
+def free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def _wait_http_ready(proc: subprocess.Popen, base_url: str, log_path: Path, timeout: float = 120.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise RuntimeError(
+                f"uvicorn 提前退出（exit {proc.returncode}）：\n"
+                + log_path.read_text(encoding="utf-8", errors="replace")[-4000:]
+            )
+        try:
+            response = httpx.get(base_url + "/api/health", timeout=2.0)
+            if response.status_code == 200:
+                return
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(0.2)
+    raise RuntimeError(
+        f"uvicorn 在 {timeout:.0f}s 内未就绪：\n"
+        + log_path.read_text(encoding="utf-8", errors="replace")[-4000:]
+    )
+
+
+def start_uvicorn(dsn: str) -> dict:
+    """用公开入口 `app.main:app` 与公开环境变量 `GPSKIT_DATABASE_URL` 启动独立 uvicorn 子进程。"""
+    port = free_port()
+    base_url = f"http://127.0.0.1:{port}"
+    log_dir = Path(tempfile.mkdtemp(prefix="gpskit-uvicorn-"))
+    log_path = log_dir / "server.log"
+    env = _sub_env(dsn)
+    with log_path.open("wb") as handle:
+        proc = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "uvicorn",
+                "app.main:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(port),
+                "--log-level",
+                "warning",
+            ],
+            cwd=str(BACKEND_DIR),
+            env=env,
+            stdout=handle,
+            stderr=subprocess.STDOUT,
+        )
+    try:
+        _wait_http_ready(proc, base_url, log_path)
+    except Exception:
+        stop_uvicorn({"proc": proc, "log_dir": log_dir})
+        raise
+    return {"proc": proc, "base_url": base_url, "log_path": log_path, "log_dir": log_dir}
+
+
+def stop_uvicorn(server: dict) -> None:
+    proc = server.get("proc")
+    if proc is not None and proc.poll() is None:
+        try:
+            proc.terminate()
+        except Exception:  # noqa: BLE001
+            pass
+    if proc is not None:
+        try:
+            proc.wait(timeout=15)
+        except Exception:  # noqa: BLE001
+            try:
+                proc.kill()
+                proc.wait(timeout=5)
+            except Exception:  # noqa: BLE001
+                pass
+    log_dir = server.get("log_dir")
+    if log_dir is not None:
+        shutil.rmtree(log_dir, ignore_errors=True)
+
+
+@contextmanager
+def isolated_client(dsn: str) -> Iterator[httpx.Client]:
+    """为一次“只读请求的表扫描统计”启动全新 uvicorn 进程；退出时结束进程以刷新其表统计。
+
+    这样 before 快照不会包含其它连接池里的历史计数，measured 请求的计数也不会遗留到之后：
+    新进程连接池无历史挂起统计；请求结束后进程退出，PostgreSQL 后端关闭连接时刷新统计。
+    """
+    server = start_uvicorn(dsn)
+    try:
+        with httpx.Client(base_url=server["base_url"], timeout=httpx.Timeout(120.0, connect=10.0)) as client:
+            yield client
+    finally:
+        stop_uvicorn(server)
 
 
 def _integrate(
@@ -366,46 +467,85 @@ def db_daily_rows(dsn: str, vehicle_id: int, start: date, end: date) -> dict[dat
     }
 
 
-@contextmanager
-def use_db(dsn: str) -> Iterator[None]:
-    """把被测应用切换到指定数据库（重置 SQLAlchemy 引擎）。"""
-    from app import db as app_db
-
-    old = os.environ.get("GPSKIT_DATABASE_URL")
-    os.environ["GPSKIT_DATABASE_URL"] = dsn
-    app_db.reset_engine()
-    try:
-        yield
-    finally:
-        app_db.reset_engine()
-        if old is None:
-            os.environ.pop("GPSKIT_DATABASE_URL", None)
-        else:
-            os.environ["GPSKIT_DATABASE_URL"] = old
+def scan_counts(dsn: str) -> dict[str, tuple[int, int]]:
+    """PostgreSQL 表级扫描计数（seq_scan + idx_scan），与 ORM/驱动/语句形状无关。"""
+    with psycopg.connect(pg_url(dsn), autocommit=True) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT relname, COALESCE(seq_scan, 0), COALESCE(idx_scan, 0) "
+                "FROM pg_stat_user_tables"
+            )
+            rows = cur.fetchall()
+    return {str(r[0]): (int(r[1]), int(r[2])) for r in rows}
 
 
-@contextmanager
-def count_select_statements() -> Iterator[list[str]]:
-    """统计一次请求期间被测应用发出的 SELECT/WITH 语句。"""
-    from app import db as app_db
-    from sqlalchemy import event
+def wait_for_client_idle(dsn: str, timeout: float = 5.0) -> bool:
+    """等待被测应用结束请求事务（连接回到 idle），让统计计数刷新到共享内存。"""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        with psycopg.connect(pg_url(dsn), autocommit=True) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                    "AND pid <> pg_backend_pid() AND backend_type = 'client backend' "
+                    "AND state IN ('active', 'idle in transaction', 'idle in transaction (aborted)')"
+                )
+                active = int(cur.fetchone()[0])
+        if active == 0:
+            return True
+        time.sleep(0.05)
+    return False
 
-    engine = app_db.get_engine()
-    statements: list[str] = []
 
-    def before(_conn, _cursor, statement, _parameters, _context, _executemany):  # noqa: ANN001
-        text = statement.strip()
-        if not text or text.upper() == "SELECT 1":
-            return
-        head = text.split(None, 1)[0].upper()
-        if head in {"SELECT", "WITH"}:
-            statements.append(statement)
+def settled_scan_counts(dsn: str, min_wait: float = 1.3, max_wait: float = 6.0) -> dict[str, tuple[int, int]]:
+    """等后台连接把挂起的表统计刷到共享内存后再读，读数在两次采样一致时视为稳定。
 
-    event.listen(engine, "before_cursor_execute", before)
-    try:
-        yield statements
-    finally:
-        event.remove(engine, "before_cursor_execute", before)
+    PostgreSQL 对 SELECT-only 事务的统计刷新由后台周期（约 1 秒）触发，因此：
+    进入测量前先等一个刷新周期，避免上一用例的延迟刷新污染 before；请求结束后同样等
+    刷新并把统计落定，避免把 before 之后才出现的旧计数算进本次请求。
+    """
+    time.sleep(min_wait)
+    previous = scan_counts(dsn)
+    deadline = time.monotonic() + max_wait
+    while time.monotonic() < deadline:
+        time.sleep(0.4)
+        current = scan_counts(dsn)
+        if current == previous:
+            return current
+        previous = current
+    return previous
+
+
+class ScanMeasure:
+    """用 pg_stat_user_tables 的 seq_scan+idx_scan 增量度量一次 HTTP 请求的表访问。
+
+    不依赖被测应用使用 SQLAlchemy 事件、特定驱动或特定语句形状：只要它真的去读某张表
+    （或其任一分区），PostgreSQL 统计就会增长；不读则不增长。
+    """
+
+    def __init__(self, dsn: str) -> None:
+        self.dsn = dsn
+        self.before: dict[str, tuple[int, int]] = {}
+        self.after: dict[str, tuple[int, int]] = {}
+
+    def __enter__(self) -> "ScanMeasure":
+        wait_for_client_idle(self.dsn)
+        self.before = settled_scan_counts(self.dsn)
+        return self
+
+    def __exit__(self, _exc_type, _exc, _tb) -> bool:
+        wait_for_client_idle(self.dsn)
+        self.after = settled_scan_counts(self.dsn)
+        return False
+
+    def delta(self, relname: str) -> int:
+        seq0, idx0 = self.before.get(relname, (0, 0))
+        seq1, idx1 = self.after.get(relname, (0, 0))
+        return max(0, seq1 - seq0) + max(0, idx1 - idx0)
+
+    def total(self, relnames: Any) -> int:
+        names = {str(name) for name in relnames}
+        return sum(self.delta(name) for name in names)
 
 
 def auth_headers(key: str = ADMIN_KEY) -> dict[str, str]:
@@ -437,53 +577,113 @@ def plan_buffers(explain: list) -> int:
     return int(top.get("Shared Hit Blocks", 0)) + int(top.get("Shared Read Blocks", 0))
 
 
-def get_index_defs(dsn: str) -> list[dict]:
+_TRAJECTORY_TREE = """
+    WITH RECURSIVE tree(oid) AS (
+        SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relname = 'trajectory_points'
+        UNION ALL
+        SELECT i.inhrelid FROM pg_inherits i JOIN tree t ON i.inhparent = t.oid
+    )
+"""
+
+
+def trajectory_relations(dsn: str) -> set[str]:
+    """trajectory_points 及其全部后代分区的表名（递归 pg_inherits，不按命名约定匹配）。"""
     with psycopg.connect(pg_url(dsn)) as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """
-                SELECT i.relname, am.amname, pg_get_indexdef(i.oid), x.indisvalid, c.relname
+                _TRAJECTORY_TREE + "SELECT c.relname FROM tree t JOIN pg_class c ON c.oid = t.oid"
+            )
+            rows = cur.fetchall()
+    return {str(r[0]) for r in rows}
+
+
+def get_index_defs(dsn: str) -> list[dict]:
+    """收集 trajectory_points 及其全部后代分区上的索引（按 indrelid 递归关联，不按索引/表名前缀猜测）。"""
+    with psycopg.connect(pg_url(dsn)) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                _TRAJECTORY_TREE
+                + """
+                SELECT i.relname, am.amname, pg_get_indexdef(i.oid), x.indisvalid, c.relname, c.relkind
                 FROM pg_index x
                 JOIN pg_class i ON i.oid = x.indexrelid
                 JOIN pg_class c ON c.oid = x.indrelid
                 JOIN pg_am am ON am.oid = i.relam
-                WHERE c.relname = 'trajectory_points' OR c.relname LIKE 'trajectory_points_y%'
+                JOIN tree t ON t.oid = c.oid
                 ORDER BY c.relname, i.relname
                 """
             )
             rows = cur.fetchall()
     return [
-        {"name": r[0], "method": r[1], "definition": r[2], "valid": bool(r[3]), "table": r[4]}
+        {
+            "name": r[0],
+            "method": r[1],
+            "definition": r[2],
+            "valid": bool(r[3]),
+            "table": r[4],
+            "table_kind": r[5],
+        }
         for r in rows
     ]
 
 
 def partition_info(dsn: str) -> dict:
+    """递归读取 trajectory_points 的所有后代分区（含叶子标记与边界）。"""
     with psycopg.connect(pg_url(dsn)) as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT relkind, pg_get_partkeydef(oid) FROM pg_class WHERE relname = 'trajectory_points'")
+            cur.execute(
+                "SELECT c.relkind, pg_get_partkeydef(c.oid) FROM pg_class c "
+                "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE n.nspname = 'public' AND c.relname = 'trajectory_points'"
+            )
             row = cur.fetchone()
             if row is None:
-                return {"exists": False}
+                return {"exists": False, "partitioned": False, "children": [], "leaves": []}
             relkind, partkey = row
             cur.execute(
-                """
-                SELECT c.relname, pg_get_expr(c.relpartbound, c.oid)
-                FROM pg_inherits i
-                JOIN pg_class c ON c.oid = i.inhrelid
-                JOIN pg_class p ON p.oid = i.inhparent
-                WHERE p.relname = 'trajectory_points'
+                _TRAJECTORY_TREE
+                + """
+                SELECT c.relname, pg_get_expr(c.relpartbound, c.oid), c.relkind
+                FROM tree t JOIN pg_class c ON c.oid = t.oid
+                WHERE c.relname <> 'trajectory_points'
                 ORDER BY c.relname
                 """
             )
             children = cur.fetchall()
+    rows = [{"name": r[0], "bound": r[1], "relkind": r[2]} for r in children]
     return {
         "exists": True,
         "relkind": relkind,
         "partitioned": relkind == "p",
         "partkey": partkey,
-        "children": [{"name": r[0], "bound": r[1]} for r in children],
+        "children": rows,
+        "leaves": [r for r in rows if r["relkind"] == "r"],
     }
+
+
+def partitions_covering(info: dict, start: datetime, end: datetime) -> set[str]:
+    """返回边界与 [start, end) 相交的叶子分区名（按分区边界动态判定，不依赖命名）。"""
+    names: set[str] = set()
+    for child in info.get("leaves", []):
+        parsed = parse_bound(child.get("bound") or "")
+        if parsed is None:
+            continue
+        lower, upper = parsed
+        if lower < end and upper > start:
+            names.add(child["name"])
+    return names
+
+
+_COMPOSITE_INDEX_RE = re.compile(r"\(vehicle_id,\s*ts")
+
+
+def is_vehicle_time_composite(entry: dict) -> bool:
+    return (
+        entry.get("valid") is True
+        and entry.get("method") == "btree"
+        and bool(_COMPOSITE_INDEX_RE.search(entry.get("definition") or ""))
+    )
 
 
 _BOUND_RE = re.compile(r"FOR VALUES FROM \('([^']+)'\) TO \('([^']+)'\)")
