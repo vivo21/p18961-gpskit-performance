@@ -1,0 +1,75 @@
+# label: mutation-m7-two-query-list
+# commit: 6089c6cd1e75c69edbdbe8c4463fa00d5133e11d
+# cmd: python verifier/run_verifier.py
+# scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref
+# exit: 1 elapsed: 87.2s
+........F.F.....................                                         [100%]
+================================== FAILURES ===================================
+_____________________ test_vehicle_list_uses_single_query _____________________
+
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_10192'
+
+    def test_vehicle_list_uses_single_query(fixture_dsn):
+        with ScanMeasure(fixture_dsn) as scans:
+            with proxied_client(fixture_dsn) as (client, proxy):
+                warm = client.get("/api/health")
+                assert warm.status_code == 200, warm.text
+                proxy.reset()
+                response = client.get(
+                    "/api/vehicles", params={"limit": 50}, headers=auth_headers(ADMIN_KEY)
+                )
+                queries = proxy.business_queries()
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert len(body["items"]) == 9, f"夹具库应有 9 辆车，实际返回 {len(body['items'])}"
+        assert body["total"] == 9, f"车辆总数应为 9，实际 {body['total']}"
+>       assert len(queries) == 1, (
+            f"车辆列表必须恰好执行 1 条业务 SQL（含总数）；实际 {len(queries)} 条："
+            + " | ".join(" ".join(q.split())[:120] for q in queries)
+        )
+E       AssertionError: 车辆列表必须恰好执行 1 条业务 SQL（含总数）；实际 2 条：SELECT count(*) FROM vehicles WHERE ($1 = '*' OR fleet = $1) | SELECT v.id, v.plate_no, v.driver_name, v.fleet, v.model, lp.ts AS latest_ts, lp.lat, lp.lon, lp.speed_kmh, (lp.ts IS NO
+E       assert 2 == 1
+E        +  where 2 = len(["SELECT count(*) FROM vehicles WHERE ($1 = '*' OR fleet = $1)", "\n                SELECT v.id, v.plate_no, v.driver_...WHERE ($2 = '*' OR v.fleet = $2)\n                ORDER BY v.id\n                LIMIT $3 OFFSET $4\n                "])
+
+verifier\test_latest.py:36: AssertionError
+________________ test_vehicle_list_has_no_n_plus_one_at_scale _________________
+
+scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ref'
+
+    def test_vehicle_list_has_no_n_plus_one_at_scale(scale_dsn):
+        with ScanMeasure(scale_dsn) as scans:
+            with proxied_client(scale_dsn) as (client, proxy):
+                warm = client.get("/api/health")
+                assert warm.status_code == 200, warm.text
+                proxy.reset()
+                started = time.perf_counter()
+                response = client.get(
+                    "/api/vehicles", params={"limit": 200, "offset": 0}, headers=auth_headers(ADMIN_KEY)
+                )
+                elapsed = time.perf_counter() - started
+                queries = proxy.business_queries()
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert len(body["items"]) == 200, f"limit=200 应返回 200 辆车，实际 {len(body['items'])}"
+        assert body["total"] == 2000, f"车辆总数应为 2000，实际 {body['total']}"
+>       assert len(queries) == 1, (
+            f"200 辆车的列表必须恰好执行 1 条业务 SQL（含总数，无 N+1）；实际 {len(queries)} 条："
+            + " | ".join(" ".join(q.split())[:120] for q in queries[:8])
+        )
+E       AssertionError: 200 辆车的列表必须恰好执行 1 条业务 SQL（含总数，无 N+1）；实际 2 条：SELECT count(*) FROM vehicles WHERE ($1 = '*' OR fleet = $1) | SELECT v.id, v.plate_no, v.driver_name, v.fleet, v.model, lp.ts AS latest_ts, lp.lat, lp.lon, lp.speed_kmh, (lp.ts IS NO
+E       assert 2 == 1
+E        +  where 2 = len(["SELECT count(*) FROM vehicles WHERE ($1 = '*' OR fleet = $1)", "\n                SELECT v.id, v.plate_no, v.driver_...WHERE ($2 = '*' OR v.fleet = $2)\n                ORDER BY v.id\n                LIMIT $3 OFFSET $4\n                "])
+
+verifier\test_latest.py:127: AssertionError
+============================== warnings summary ===============================
+test_export.py::test_export_memory_peak_is_bounded
+  <task> DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: <user> -
+=========================== short test summary info ===========================
+FAILED verifier\test_latest.py::test_vehicle_list_uses_single_query - Asserti...
+FAILED verifier\test_latest.py::test_vehicle_list_has_no_n_plus_one_at_scale
+2 failed, 30 passed, 1 warning in 86.46s (0:01:26)
+RESULT: 30 passed, 2 failed, 0 skipped, total=32, elapsed=87.1s, exit=1

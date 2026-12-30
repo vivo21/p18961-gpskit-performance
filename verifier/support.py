@@ -13,7 +13,9 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import urllib.parse
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -221,6 +223,325 @@ def isolated_client(dsn: str) -> Iterator[httpx.Client]:
             yield client
     finally:
         stop_uvicorn(server)
+
+
+def _normalize_sql(sql: str) -> str:
+    return " ".join(sql.strip().split()).rstrip(";").strip()
+
+
+# 连接建立时驱动/SQLAlchemy 方言可能发出的探活与元数据查询；与“列表查询数”无关，不计入。
+_NON_BUSINESS_SQL_PREFIXES = (
+    "SELECT 1",
+    "SELECT PG_CATALOG.VERSION()",
+    "SELECT CURRENT_SCHEMA()",
+    "SELECT CURRENT_SCHEMAS(",
+    "SELECT VERSION()",
+    "SELECT PG_BACKEND_PID()",
+)
+
+
+def _is_counted_sql(sql: str) -> bool:
+    """业务 SQL 判定：SELECT/WITH 语句，排除连接探活与驱动初始化（如 SELECT 1）。"""
+    normalized = _normalize_sql(sql)
+    if not normalized:
+        return False
+    upper = normalized.upper()
+    first = upper.split(None, 1)[0]
+    if first not in {"SELECT", "WITH"}:
+        return False
+    return not upper.startswith(_NON_BUSINESS_SQL_PREFIXES)
+
+
+def _split_sql_statements(sql: str) -> list[str]:
+    """简单语句分割（用于 simple query 协议的多语句）；只保留非空段。"""
+    return [part for part in sql.split(";") if part.strip()]
+
+
+def _cstr(payload: bytes, start: int) -> tuple[str, int]:
+    end = payload.find(b"\x00", start)
+    if end < 0:
+        return payload[start:].decode("utf-8", "replace"), len(payload)
+    return payload[start:end].decode("utf-8", "replace"), end + 1
+
+
+def _lookup_pgpass(host: str, port: int, dbname: str, user: str) -> str | None:
+    candidates: list[Path] = []
+    if os.environ.get("PGPASSFILE"):
+        candidates.append(Path(os.environ["PGPASSFILE"]))
+    if os.name == "nt" and os.environ.get("APPDATA"):
+        candidates.append(Path(os.environ["APPDATA"]) / "postgresql" / "pgpass.conf")
+    home = Path.home()
+    candidates.append(home / ".pgpass")
+    candidates.append(home / "AppData" / "Roaming" / "postgresql" / "pgpass.conf")
+    for path in candidates:
+        try:
+            if not path.is_file():
+                continue
+            for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                fields = line.split(":")
+                if len(fields) < 5:
+                    continue
+                h, p, db, u = fields[0], fields[1], fields[2], fields[3]
+                pw = ":".join(fields[4:])
+                if all(pat == "*" or pat == val for pat, val in zip((h, p, db, u), (host, str(port), dbname, user))):
+                    return pw
+        except Exception:  # noqa: BLE001
+            continue
+    return None
+
+
+class _ProxyConnState:
+    __slots__ = ("startup_done", "statements", "portals")
+
+    def __init__(self) -> None:
+        self.startup_done = False
+        self.statements: dict[str, str] = {}
+        self.portals: dict[str, str] = {}
+
+
+class PgStatementProxy:
+    """本地 PostgreSQL 协议代理：透明转发，同时按请求统计前端协议里执行过的 SQL 语句。
+
+    只解析客户端→服务器的 PostgreSQL v3 消息：
+      - 'Q'（simple query）：按 ';' 分段计每条业务 SQL；
+      - 'P'（Parse）记住语句名→SQL 文本；'B'（Bind）记住 portal→语句名；
+        'E'（Execute）每执行一次计一条对应 SQL（覆盖扩展协议与预备语句复用）。
+    连接建立、认证、事务控制（BEGIN/COMMIT/ROLLBACK 等）与探活/驱动初始化查询不计入。
+    """
+
+    def __init__(self, upstream_host: str = "127.0.0.1", upstream_port: int = 5433) -> None:
+        self._upstream = (upstream_host, int(upstream_port))
+        self._lock = threading.Lock()
+        self._queries: list[str] = []
+        self._conns: set[tuple[socket.socket, socket.socket]] = set()
+        self._closed = False
+        self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._sock.bind(("127.0.0.1", 0))
+        self._sock.listen(64)
+        self._sock.settimeout(0.2)
+        self.port = int(self._sock.getsockname()[1])
+        self._accept_thread = threading.Thread(target=self._accept_loop, daemon=True)
+        self._accept_thread.start()
+
+    @classmethod
+    def for_dsn(cls, dsn: str) -> "PgStatementProxy":
+        url = dsn.replace("postgresql+psycopg://", "postgresql://", 1)
+        parts = urllib.parse.urlsplit(url)
+        host = parts.hostname or "127.0.0.1"
+        port = parts.port or 5432
+        return cls(host, port)
+
+    def dsn_for_app(self, dsn: str) -> str:
+        """把 DSN 的主机/端口指向本代理（保留库名、用户、参数；必要时补 pgpass 密码与 sslmode）。"""
+        uses_psycopg = dsn.startswith("postgresql+psycopg://")
+        url = dsn.replace("postgresql+psycopg://", "postgresql://", 1)
+        parts = urllib.parse.urlsplit(url)
+        userinfo = ""
+        if parts.username is not None:
+            userinfo = urllib.parse.quote(parts.username, safe="")
+            if parts.password is not None:
+                userinfo += ":" + urllib.parse.quote(parts.password, safe="")
+            userinfo += "@"
+        netloc = f"{userinfo}127.0.0.1:{self.port}"
+        params = [p for p in parts.query.split("&") if p]
+        if not any(p.lower().startswith("sslmode=") for p in params):
+            params.append("sslmode=disable")
+        if not os.environ.get("PGPASSWORD") and not any(p.lower().startswith("password=") for p in params):
+            real_host = parts.hostname or "127.0.0.1"
+            real_port = parts.port or 5432
+            pw = _lookup_pgpass(real_host, real_port, parts.path.lstrip("/"), parts.username or "")
+            if pw:
+                params.append("password=" + urllib.parse.quote(pw, safe=""))
+        scheme = "postgresql+psycopg" if uses_psycopg else "postgresql"
+        return urllib.parse.urlunsplit((scheme, netloc, parts.path, "&".join(params), parts.fragment))
+
+    def reset(self) -> None:
+        with self._lock:
+            self._queries.clear()
+
+    def all_queries(self) -> list[str]:
+        with self._lock:
+            return list(self._queries)
+
+    def business_queries(self) -> list[str]:
+        return [q for q in self.all_queries() if _is_counted_sql(q)]
+
+    def business_count(self) -> int:
+        return len(self.business_queries())
+
+    def _record(self, sql: str) -> None:
+        with self._lock:
+            self._queries.append(sql)
+
+    def _accept_loop(self) -> None:
+        while not self._closed:
+            try:
+                client, _addr = self._sock.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            try:
+                upstream = socket.create_connection(self._upstream, timeout=10)
+            except Exception:  # noqa: BLE001
+                try:
+                    client.close()
+                except Exception:  # noqa: BLE001
+                    pass
+                continue
+            client.settimeout(None)
+            upstream.settimeout(None)
+            pair = (client, upstream)
+            with self._lock:
+                self._conns.add(pair)
+            threading.Thread(target=self._handle, args=(pair,), daemon=True).start()
+
+    def _handle(self, pair: tuple[socket.socket, socket.socket]) -> None:
+        client, upstream = pair
+        state = _ProxyConnState()
+
+        def server_to_client() -> None:
+            try:
+                while True:
+                    data = upstream.recv(65536)
+                    if not data:
+                        break
+                    client.sendall(data)
+            except Exception:  # noqa: BLE001
+                pass
+            finally:
+                try:
+                    client.shutdown(socket.SHUT_WR)
+                except Exception:  # noqa: BLE001
+                    pass
+
+        pump = threading.Thread(target=server_to_client, daemon=True)
+        pump.start()
+        buf = bytearray()
+        try:
+            while True:
+                data = client.recv(65536)
+                if not data:
+                    break
+                upstream.sendall(data)
+                buf.extend(data)
+                self._consume(buf, state)
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            try:
+                upstream.shutdown(socket.SHUT_WR)
+            except Exception:  # noqa: BLE001
+                pass
+            pump.join(timeout=5)
+            for sock in (client, upstream):
+                try:
+                    sock.close()
+                except Exception:  # noqa: BLE001
+                    pass
+            with self._lock:
+                self._conns.discard(pair)
+
+    def _consume(self, buf: bytearray, state: _ProxyConnState) -> None:
+        while buf:
+            if not state.startup_done:
+                if len(buf) < 8:
+                    return
+                length = int.from_bytes(buf[0:4], "big")
+                code = int.from_bytes(buf[4:8], "big")
+                if code in (80877103, 80877104):  # SSLRequest / GSSENCRequest
+                    del buf[:8]
+                    continue
+                if length < 8 or length > 1_000_000:
+                    del buf[:1]
+                    continue
+                if len(buf) < length:
+                    return
+                del buf[:length]
+                if code == 196608:  # StartupMessage v3.0
+                    state.startup_done = True
+                continue
+            if len(buf) < 5:
+                return
+            mtype = buf[0]
+            length = int.from_bytes(buf[1:5], "big")
+            if length < 4 or length > 100_000_000:
+                del buf[:1]
+                continue
+            total = 1 + length
+            if len(buf) < total:
+                return
+            payload = bytes(buf[5:total])
+            del buf[:total]
+            if mtype == ord("Q"):
+                text = payload[:-1].decode("utf-8", "replace") if payload.endswith(b"\x00") else payload.decode("utf-8", "replace")
+                for part in _split_sql_statements(text):
+                    self._record(part)
+            elif mtype == ord("P"):
+                name, pos = _cstr(payload, 0)
+                query, _pos = _cstr(payload, pos)
+                state.statements[name] = query
+            elif mtype == ord("B"):
+                portal, pos = _cstr(payload, 0)
+                stmt, _pos = _cstr(payload, pos)
+                state.portals[portal] = stmt
+            elif mtype == ord("E"):
+                portal, _pos = _cstr(payload, 0)
+                stmt = state.portals.get(portal, "")
+                query = state.statements.get(stmt)
+                if query is None:
+                    query = state.statements.get("")
+                if query is not None:
+                    self._record(query)
+            elif mtype == ord("C"):
+                kind = payload[0:1]
+                name, _pos = _cstr(payload, 1)
+                if kind == b"S":
+                    state.statements.pop(name, None)
+                elif kind == b"P":
+                    state.portals.pop(name, None)
+
+    def close(self) -> None:
+        self._closed = True
+        try:
+            self._sock.close()
+        except Exception:  # noqa: BLE001
+            pass
+        with self._lock:
+            conns = list(self._conns)
+        for client, upstream in conns:
+            for sock in (client, upstream):
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except Exception:  # noqa: BLE001
+                    pass
+                try:
+                    sock.close()
+                except Exception:  # noqa: BLE001
+                    pass
+        self._accept_thread.join(timeout=2)
+
+
+@contextmanager
+def proxied_client(dsn: str) -> Iterator[tuple[httpx.Client, PgStatementProxy]]:
+    """启动“被测应用 → 本地计数代理 → PostgreSQL”的独立 uvicorn 进程，返回 (HTTP 客户端, 代理)。
+
+    请求前后可用 proxy.reset()/proxy.business_queries() 统计一次请求实际执行的业务 SQL 条数。
+    """
+    proxy = PgStatementProxy.for_dsn(dsn)
+    server: dict | None = None
+    try:
+        server = start_uvicorn(proxy.dsn_for_app(dsn))
+        with httpx.Client(base_url=server["base_url"], timeout=httpx.Timeout(120.0, connect=10.0)) as client:
+            yield client, proxy
+    finally:
+        if server is not None:
+            stop_uvicorn(server)
+        proxy.close()
 
 
 def _integrate(
