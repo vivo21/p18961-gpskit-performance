@@ -37,9 +37,9 @@ def test_window_over_seven_days_is_rejected() -> None:
 def test_month_range_is_contiguous() -> None:
     months = month_range(parse_month("2025-11"), parse_month("2026-02"))
     assert [m.name() for m in months] == [
-        "trajectory_points_y2025m11",
-        "trajectory_points_y2025m12",
-        "trajectory_points_y2026m01",
-        "trajectory_points_y2026m02",
+        "tp_2025_11",
+        "tp_2025_12",
+        "tp_2026_01",
+        "tp_2026_02",
     ]
     assert Month(2025, 12).next_first_day() == date(2026, 1, 1)

@@ -155,16 +155,27 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
                 "TRUNCATE trajectory_points, vehicle_latest_positions, daily_vehicle_stats, "
                 "drivers, vehicles RESTART IDENTITY CASCADE"
             )
+            # 索引挂在父表（分区索引）或每个叶子分区上；按 pg_inherits 递归收集全部非主键索引。
             cur.execute(
-                "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'trajectory_points' "
-                "AND indexname NOT LIKE %s ORDER BY indexname",
-                ("%_pkey",),
+                """
+                WITH RECURSIVE tree(oid) AS (
+                    SELECT 'trajectory_points'::regclass::oid
+                    UNION ALL
+                    SELECT i.inhrelid FROM pg_inherits i JOIN tree t ON i.inhparent = t.oid
+                )
+                SELECT c.relname, i.relname, pg_get_indexdef(x.indexrelid)
+                FROM tree t
+                JOIN pg_class c ON c.oid = t.oid
+                JOIN pg_index x ON x.indrelid = c.oid AND NOT x.indisprimary
+                JOIN pg_class i ON i.oid = x.indexrelid
+                ORDER BY c.relname, i.relname
+                """
             )
             index_defs = cur.fetchall()
-            for idx_name, _idx_def in index_defs:
+            for _table, idx_name, _idx_def in index_defs:
                 cur.execute(f'DROP INDEX IF EXISTS "{idx_name}"')
             print(
-                "secondary indexes dropped for bulk load: " + ", ".join(r[0] for r in index_defs),
+                "secondary indexes dropped for bulk load: " + ", ".join(r[1] for r in index_defs),
                 flush=True,
             )
             vehicle_rows = []
@@ -230,7 +241,7 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
                 )
                 print(f"cold rows inserted: {cur.rowcount}, {time.monotonic() - started:.1f}s", flush=True)
 
-            for idx_name, idx_def in index_defs:
+            for _table, idx_name, idx_def in index_defs:
                 _recreate_index(cur, idx_name, idx_def)
             print(
                 f"secondary indexes rebuilt: {len(index_defs)}, {time.monotonic() - started:.1f}s",
@@ -292,9 +303,10 @@ def seed(dsn: str, vehicles: int, days: int, hot_vehicles: int) -> dict:
             cur.execute("SELECT count(*) FROM vehicle_latest_positions")
             latest_count = cur.fetchone()[0]
             cur.execute(
-                "SELECT pg_size_pretty(COALESCE(("
-                "SELECT sum(pg_total_relation_size(c.oid)) FROM pg_class c "
-                "WHERE c.relname = 'trajectory_points' OR c.relname LIKE 'trajectory_points_y%'), 0))"
+                "WITH RECURSIVE tree(oid) AS ("
+                "  SELECT 'trajectory_points'::regclass::oid "
+                "  UNION ALL SELECT i.inhrelid FROM pg_inherits i JOIN tree t ON i.inhparent = t.oid) "
+                "SELECT pg_size_pretty(COALESCE((SELECT sum(pg_total_relation_size(t.oid)) FROM tree t), 0))"
             )
             table_size = cur.fetchone()[0]
 

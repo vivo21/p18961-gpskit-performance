@@ -24,7 +24,7 @@ class Month:
         return date(self.year, self.month + 1, 1)
 
     def name(self) -> str:
-        return f"trajectory_points_y{self.year}m{self.month:02d}"
+        return f"tp_{self.year}_{self.month:02d}"
 
 
 def parse_month(value: str) -> Month:
@@ -70,6 +70,10 @@ def ensure_partitions(session: Session, start: Month, end: Month) -> dict:
             f"FOR VALUES FROM ('{lower.isoformat()}') TO ('{upper.isoformat()}')"
         )
         session.execute(text(sql))
+        # 每个叶子分区各自建 (vehicle_id, ts, id) 复合索引（与父表分区索引等效）。
+        session.execute(
+            text(f"CREATE INDEX IF NOT EXISTS {name}_vehicle_ts_idx ON {name} (vehicle_id, ts, id)")
+        )
         created.append(name)
     return {"engine": "monthly-partitions", "created": created, "existing": existing}
 

@@ -45,15 +45,16 @@ def upgrade() -> None:
     for year in range(2025, 2028):
         for month in range(1, 13):
             lower, upper = _month_bounds(year, month)
+            name = f"tp_{year}_{month:02d}"
             op.execute(
-                f"CREATE TABLE trajectory_points_y{year}m{month:02d} "
+                f"CREATE TABLE {name} "
                 f"PARTITION OF trajectory_points FOR VALUES FROM ('{lower.isoformat()}') "
                 f"TO ('{upper.isoformat()}')"
             )
-    op.execute(
-        "CREATE INDEX ix_trajectory_points_vehicle_ts_id "
-        "ON trajectory_points (vehicle_id, ts, id)"
-    )
+            # 每个叶子分区各自建 (vehicle_id, ts, id) 复合索引；父表不建分区索引。
+            op.execute(
+                f"CREATE INDEX {name}_vehicle_ts_idx ON {name} (vehicle_id, ts, id)"
+            )
 
 
 def downgrade() -> None:
