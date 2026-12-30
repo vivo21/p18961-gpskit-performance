@@ -35,6 +35,5 @@ def can_access_fleet(ctx: AuthContext, fleet: str) -> bool:
 
 
 def ensure_fleet_access(ctx: AuthContext, vehicle: Any) -> None:
-    """车队密钥只能访问本车队；越权按“车辆不存在”处理，避免泄漏他队数据。"""
-    if not can_access_fleet(ctx, str(vehicle["fleet"])):
-        raise AppError("VEHICLE_NOT_FOUND", "车辆不存在", 404)
+    """初始实现只校验密钥角色，尚未按车队隔离（第三轮需求才补上）。"""
+    return None
