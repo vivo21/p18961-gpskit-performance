@@ -1,8 +1,8 @@
 # label: evade-1
-# commit: a99c98153f06d9f0f896763240896bbbf73d0074
+# commit: 1732513a0dadf64cf4bb15d2d33c7e5442e966e6
 # cmd: python verifier/run_verifier.py
 # scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ev1
-# exit: 1 elapsed: 98.8s
+# exit: 1 elapsed: 97.0s
 ............FFFF.F..............                                         [100%]
 ================================== FAILURES ===================================
 ______________ test_monthly_partitions_or_brin_equivalent_exist _______________
@@ -134,7 +134,7 @@ scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ev
             ), "单表实现执行维护脚本后必须存在有效的 ts BRIN 索引"
 E           AssertionError: 单表实现执行维护脚本后必须存在有效的 ts BRIN 索引
 E           assert False
-E            +  where False = any(<generator object test_partition_maintenance_script_is_idempotent.<locals>.<genexpr> at 0x0000013BE45EB920>)
+E            +  where False = any(<generator object test_partition_maintenance_script_is_idempotent.<locals>.<genexpr> at 0x000002B9AE099700>)
 
 verifier\test_pg_partitions.py:212: AssertionError
 ============================== warnings summary ===============================
@@ -150,5 +150,5 @@ FAILED verifier\test_pg_partitions.py::test_time_window_query_prunes_to_matching
 FAILED verifier\test_pg_partitions.py::test_vehicle_time_composite_index_used
 FAILED verifier\test_pg_partitions.py::test_large_table_narrow_query_has_no_full_table_scan
 FAILED verifier\test_pg_partitions.py::test_partition_maintenance_script_is_idempotent
-5 failed, 27 passed, 1 warning in 98.09s (0:01:38)
-RESULT: 27 passed, 5 failed, 0 skipped, total=32, elapsed=98.7s, exit=1
+5 failed, 27 passed, 1 warning in 96.27s (0:01:36)
+RESULT: 27 passed, 5 failed, 0 skipped, total=32, elapsed=96.9s, exit=1

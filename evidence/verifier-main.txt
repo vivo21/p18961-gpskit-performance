@@ -1,13 +1,13 @@
 # label: main
-# commit: ddcaae4a4a52284484d6f85956e324958a3a00a6
+# commit: 0171a9661af26c2e1a5339c535004ec2a33ed41f
 # cmd: python verifier/run_verifier.py
 # scale_dsn: postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_base
-# exit: 1 elapsed: 49.7s
+# exit: 1 elapsed: 52.2s
 FFFFF.FFF.FFFFFFFFF..FFFFFFF.FFF                                         [100%]
 ================================== FAILURES ===================================
 ______ test_downsampled_point_count_equals_window_minutes_plus_endpoints ______
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
 
     def test_downsampled_point_count_equals_window_minutes_plus_endpoints(client_fixture):
         body = _track(client_fixture, True)
@@ -15,18 +15,18 @@ client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
 >       assert body.get("downsampled") is True, "downsample=true 时响应应声明 downsampled=true"
 E       AssertionError: downsample=true 时响应应声明 downsampled=true
 E       assert False is True
-E        +  where False = <built-in method get of dict object at 0x000001FFD01789C0>('downsampled')
-E        +    where <built-in method get of dict object at 0x000001FFD01789C0> = {'count': 100, 'downsampled': False, 'end': '2026-03-05T08:30:00Z', 'points': [{'heading': 90.0, 'id': 1000000, 'lat':...on': 121.00599546909149, ...}, {'heading': 90.0, 'id': 1000005, 'lat': 0.0, 'lon': 121.00749433636436, ...}, ...], ...}.get
+E        +  where False = <built-in method get of dict object at 0x000001A85DDF2380>('downsampled')
+E        +    where <built-in method get of dict object at 0x000001A85DDF2380> = {'count': 100, 'downsampled': False, 'end': '2026-03-05T08:30:00Z', 'points': [{'heading': 90.0, 'id': 1000000, 'lat':...on': 121.00599546909149, ...}, {'heading': 90.0, 'id': 1000005, 'lat': 0.0, 'lon': 121.00749433636436, ...}, ...], ...}.get
 
 verifier\test_downsample.py:40: AssertionError
 ---------------------------- Captured stdout setup ----------------------------
-[setup] fixture db=gpskit_p18961_fix_22160 points=550 t=1.0s
+[setup] fixture db=gpskit_p18961_fix_13096 points=550 t=1.3s
 [setup] reuse scale db=127.0.0.1:5433/gpskit_p18961_scale_base
-[setup] uvicorn fixture -> http://127.0.0.1:59390 (pid 8108)
-[setup] uvicorn scale -> http://127.0.0.1:59395 (pid 23752)
+[setup] uvicorn fixture -> http://127.0.0.1:59832 (pid 9116)
+[setup] uvicorn scale -> http://127.0.0.1:59837 (pid 11524)
 ______________ test_downsampled_mileage_error_within_two_percent ______________
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
 
     def test_downsampled_mileage_error_within_two_percent(client_fixture):
         body = _track(client_fixture, True)
@@ -43,7 +43,7 @@ E       assert 0.5450896441002335 <= 0.02
 verifier\test_downsample.py:56: AssertionError
 _____________________ test_downsampled_keeps_stop_points ______________________
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
 
     def test_downsampled_keeps_stop_points(client_fixture):
         body = _track(client_fixture, True)
@@ -58,7 +58,7 @@ E        +  where 100 = len([{'heading': 90.0, 'id': 1000000, 'lat': 0.0, 'lon':
 verifier\test_downsample.py:62: AssertionError
 _________________ test_downsampled_keeps_highest_speed_point __________________
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
 
     def test_downsampled_keeps_highest_speed_point(client_fixture):
         body = _track(client_fixture, True)
@@ -73,7 +73,7 @@ E        +  where 100 = len([{'heading': 90.0, 'id': 1000000, 'lat': 0.0, 'lon':
 verifier\test_downsample.py:74: AssertionError
 ______________ test_downsample_can_be_disabled_to_get_raw_points ______________
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
 
     def test_downsample_can_be_disabled_to_get_raw_points(client_fixture):
         downsampled = _track(client_fixture, True)
@@ -87,7 +87,7 @@ E        +  where 100 = len([{'heading': 90.0, 'id': 1000000, 'lat': 0.0, 'lon':
 verifier\test_downsample.py:86: AssertionError
 _____________________ test_export_memory_peak_is_bounded ______________________
 
-inproc_scale_app = <fastapi.applications.FastAPI object at 0x000001FFD221E270>
+inproc_scale_app = <fastapi.applications.FastAPI object at 0x000001A85FF6A7B0>
 
     def test_export_memory_peak_is_bounded(inproc_scale_app):
         from fastapi.testclient import TestClient
@@ -126,12 +126,12 @@ inproc_scale_app = <fastapi.applications.FastAPI object at 0x000001FFD221E270>
             "（把全部行读进内存再序列化会触发该断言）"
         )
 E       AssertionError: 流式导出 10 万点的进程内存峰值 84.0 MiB，超过 40 MiB 预算（把全部行读进内存再序列化会触发该断言）
-E       assert 88100245 < 41943040
+E       assert 88101536 < 41943040
 
 verifier\test_export.py:96: AssertionError
 _______________________ test_export_over_limit_rejected _______________________
 
-client_scale = <httpx.Client object at 0x000001FFD007F5C0>
+client_scale = <httpx.Client object at 0x000001A85DE723F0>
 
     def test_export_over_limit_rejected(client_scale):
         headers = auth_headers(ADMIN_KEY)
@@ -149,55 +149,63 @@ E           assert 200 == 422
 verifier\test_export.py:109: AssertionError
 _____________________ test_vehicle_list_uses_single_query _____________________
 
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_22160'
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13096'
 
     def test_vehicle_list_uses_single_query(fixture_dsn):
         with ScanMeasure(fixture_dsn) as scans:
-            with isolated_client(fixture_dsn) as client:
+            with proxied_client(fixture_dsn) as (client, proxy):
+                warm = client.get("/api/health")
+                assert warm.status_code == 200, warm.text
+                proxy.reset()
                 response = client.get(
                     "/api/vehicles", params={"limit": 50}, headers=auth_headers(ADMIN_KEY)
                 )
+                queries = proxy.business_queries()
         assert response.status_code == 200, response.text
         body = response.json()
         assert len(body["items"]) == 9, f"夹具库应有 9 辆车，实际返回 {len(body['items'])}"
         assert body["total"] == 9, f"车辆总数应为 9，实际 {body['total']}"
-        trajectory_scans = scans.total(trajectory_relations(fixture_dsn))
->       assert trajectory_scans == 0, (
-            f"车辆列表不应扫描 trajectory_points（实际扫描 {trajectory_scans} 次）；"
-            "应直接关联 vehicle_latest_positions"
+>       assert len(queries) == 1, (
+            f"车辆列表必须恰好执行 1 条业务 SQL（含总数）；实际 {len(queries)} 条："
+            + " | ".join(" ".join(q.split())[:120] for q in queries)
         )
-E       AssertionError: 车辆列表不应扫描 trajectory_points（实际扫描 9 次）；应直接关联 vehicle_latest_positions
-E       assert 9 == 0
+E       AssertionError: 车辆列表必须恰好执行 1 条业务 SQL（含总数）；实际 11 条：SELECT count(*) FROM vehicles WHERE ($1 = '*' OR fleet = $1) | SELECT id, plate_no, driver_name, fleet, model, created_at FROM vehicles WHERE ($1 = '*' OR fleet = $1) ORDER BY id LIMI | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i
+E       assert 11 == 1
+E        +  where 11 = len(["SELECT count(*) FROM vehicles WHERE ($1 = '*' OR fleet = $1)", "SELECT id, plate_no, driver_name, fleet, model, crea...n, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, id DESC LIMIT 1', ...])
 
-verifier\test_latest.py:32: AssertionError
+verifier\test_latest.py:36: AssertionError
 ________________ test_vehicle_list_has_no_n_plus_one_at_scale _________________
 
 scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_base'
 
     def test_vehicle_list_has_no_n_plus_one_at_scale(scale_dsn):
         with ScanMeasure(scale_dsn) as scans:
-            with isolated_client(scale_dsn) as client:
+            with proxied_client(scale_dsn) as (client, proxy):
+                warm = client.get("/api/health")
+                assert warm.status_code == 200, warm.text
+                proxy.reset()
                 started = time.perf_counter()
                 response = client.get(
                     "/api/vehicles", params={"limit": 200, "offset": 0}, headers=auth_headers(ADMIN_KEY)
                 )
                 elapsed = time.perf_counter() - started
+                queries = proxy.business_queries()
         assert response.status_code == 200, response.text
         body = response.json()
         assert len(body["items"]) == 200, f"limit=200 应返回 200 辆车，实际 {len(body['items'])}"
         assert body["total"] == 2000, f"车辆总数应为 2000，实际 {body['total']}"
-        trajectory_scans = scans.total(trajectory_relations(scale_dsn))
->       assert trajectory_scans == 0, (
-            f"车辆列表不应扫描 trajectory_points（实际扫描 {trajectory_scans} 次）；"
-            "应直接关联 vehicle_latest_positions"
+>       assert len(queries) == 1, (
+            f"200 辆车的列表必须恰好执行 1 条业务 SQL（含总数，无 N+1）；实际 {len(queries)} 条："
+            + " | ".join(" ".join(q.split())[:120] for q in queries[:8])
         )
-E       AssertionError: 车辆列表不应扫描 trajectory_points（实际扫描 220 次）；应直接关联 vehicle_latest_positions
-E       assert 220 == 0
+E       AssertionError: 200 辆车的列表必须恰好执行 1 条业务 SQL（含总数，无 N+1）；实际 202 条：SELECT count(*) FROM vehicles WHERE ($1 = '*' OR fleet = $1) | SELECT id, plate_no, driver_name, fleet, model, created_at FROM vehicles WHERE ($1 = '*' OR fleet = $1) ORDER BY id LIMI | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i
+E       assert 202 == 1
+E        +  where 202 = len(["SELECT count(*) FROM vehicles WHERE ($1 = '*' OR fleet = $1)", "SELECT id, plate_no, driver_name, fleet, model, crea...n, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, id DESC LIMIT 1', ...])
 
-verifier\test_latest.py:124: AssertionError
+verifier\test_latest.py:127: AssertionError
 _______________ test_vehicle_without_recent_position_is_offline _______________
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
 
     def test_vehicle_without_recent_position_is_offline(client_fixture):
         old = client_fixture.get("/api/vehicles/6", headers=auth_headers(ADMIN_KEY))
@@ -206,7 +214,7 @@ client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
 E       AssertionError: 最后位置在 2025-12-01 的车辆应显示离线
 E       assert True is False
 
-verifier\test_latest.py:141: AssertionError
+verifier\test_latest.py:142: AssertionError
 ______________ test_monthly_partitions_or_brin_equivalent_exist _______________
 
 scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_base'
@@ -299,13 +307,13 @@ scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_ba
         ]
 >       assert not seq_scans, f"窄时间窗查询出现全表顺序扫描: {[n.get('Relation Name') for n in seq_scans]}"
 E       AssertionError: 窄时间窗查询出现全表顺序扫描: ['trajectory_points']
-E       assert not [{'Actual Loops': 3, 'Actual Rows': 5760, 'Actual Startup Time': 0.326, 'Actual Total Time': 929.026, ...}]
+E       assert not [{'Actual Loops': 3, 'Actual Rows': 5760, 'Actual Startup Time': 0.54, 'Actual Total Time': 945.802, ...}]
 
 verifier\test_pg_partitions.py:154: AssertionError
 _______________________ test_cross_month_query_complete _______________________
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_22160'
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13096'
 
     def test_cross_month_query_complete(client_fixture, fixture_dsn):
         import psycopg
@@ -355,7 +363,7 @@ E        +  where 1 = CompletedProcess(args=['<task>', ...-end', '2026-09'], ret
 verifier\test_pg_partitions.py:194: AssertionError
 ________________________ test_auth_and_fleet_isolation ________________________
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
 
     def test_auth_and_fleet_isolation(client_fixture):
         _assert_error(
@@ -391,8 +399,8 @@ E        +  where 200 = <Response [200 OK]>.status_code
 verifier\test_regression.py:22: AssertionError
 ___________________ test_daily_distance_matches_raw_detail ____________________
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_22160'
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13096'
 
     def test_daily_distance_matches_raw_detail(client_fixture, fixture_dsn):
 >       days = _prepare(client_fixture, 2)
@@ -404,7 +412,7 @@ verifier\test_summary.py:76: in _prepare
     _recompute(client, vehicle_id, DATES[0], DATES[-1])
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-client = <httpx.Client object at 0x000001FFCFFD5090>, vehicle_id = 2
+client = <httpx.Client object at 0x000001A85DC751D0>, vehicle_id = 2
 start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
 
     def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
@@ -421,8 +429,8 @@ E        +  where 501 = <Response [501 Not Implemented]>.status_code
 verifier\test_summary.py:61: AssertionError
 _______________________ test_daily_stop_seconds_correct _______________________
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_22160'
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13096'
 
     def test_daily_stop_seconds_correct(client_fixture, fixture_dsn):
 >       days = _prepare(client_fixture, 2)
@@ -434,7 +442,7 @@ verifier\test_summary.py:76: in _prepare
     _recompute(client, vehicle_id, DATES[0], DATES[-1])
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-client = <httpx.Client object at 0x000001FFCFFD5090>, vehicle_id = 2
+client = <httpx.Client object at 0x000001A85DC751D0>, vehicle_id = 2
 start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
 
     def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
@@ -451,8 +459,8 @@ E        +  where 501 = <Response [501 Not Implemented]>.status_code
 verifier\test_summary.py:61: AssertionError
 _____________________ test_daily_overspeed_episode_count ______________________
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_22160'
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13096'
 
     def test_daily_overspeed_episode_count(client_fixture, fixture_dsn):
 >       days = _prepare(client_fixture, 2)
@@ -464,7 +472,7 @@ verifier\test_summary.py:76: in _prepare
     _recompute(client, vehicle_id, DATES[0], DATES[-1])
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-client = <httpx.Client object at 0x000001FFCFFD5090>, vehicle_id = 2
+client = <httpx.Client object at 0x000001A85DC751D0>, vehicle_id = 2
 start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
 
     def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
@@ -481,8 +489,8 @@ E        +  where 501 = <Response [501 Not Implemented]>.status_code
 verifier\test_summary.py:61: AssertionError
 _______________________ test_cross_midnight_attribution _______________________
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_22160'
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13096'
 
     def test_cross_midnight_attribution(client_fixture, fixture_dsn):
 >       days = _prepare(client_fixture, 2)
@@ -494,7 +502,7 @@ verifier\test_summary.py:76: in _prepare
     _recompute(client, vehicle_id, DATES[0], DATES[-1])
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-client = <httpx.Client object at 0x000001FFCFFD5090>, vehicle_id = 2
+client = <httpx.Client object at 0x000001A85DC751D0>, vehicle_id = 2
 start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
 
     def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
@@ -511,8 +519,8 @@ E        +  where 501 = <Response [501 Not Implemented]>.status_code
 verifier\test_summary.py:61: AssertionError
 __________________ test_incremental_recompute_is_idempotent ___________________
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_22160'
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13096'
 
     def test_incremental_recompute_is_idempotent(client_fixture, fixture_dsn):
 >       _recompute(client_fixture, 9, date(2026, 3, 5), date(2026, 3, 7))
@@ -520,7 +528,7 @@ fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_22
 verifier\test_summary.py:142: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-client = <httpx.Client object at 0x000001FFCFFD5090>, vehicle_id = 9
+client = <httpx.Client object at 0x000001A85DC751D0>, vehicle_id = 9
 start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
 
     def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
@@ -537,8 +545,8 @@ E        +  where 501 = <Response [501 Not Implemented]>.status_code
 verifier\test_summary.py:61: AssertionError
 _________________ test_full_recompute_reconciles_with_detail __________________
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_22160'
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13096'
 
     def test_full_recompute_reconciles_with_detail(client_fixture, fixture_dsn):
 >       _recompute(client_fixture, 2, DATES[0], DATES[-1])
@@ -546,7 +554,7 @@ fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_22
 verifier\test_summary.py:184: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-client = <httpx.Client object at 0x000001FFCFFD5090>, vehicle_id = 2
+client = <httpx.Client object at 0x000001A85DC751D0>, vehicle_id = 2
 start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
 
     def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
@@ -563,7 +571,7 @@ E        +  where 501 = <Response [501 Not Implemented]>.status_code
 verifier\test_summary.py:61: AssertionError
 ___________________ test_trajectory_requires_start_and_end ____________________
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
 
     def test_trajectory_requires_start_and_end(client_fixture):
         headers = auth_headers(ADMIN_KEY)
@@ -571,14 +579,14 @@ client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
 >       assert response.status_code == 422, (
             f"缺少 start/end 的轨迹查询应返回 422，实际 {response.status_code}: {response.text[:200]}"
         )
-E       AssertionError: 缺少 start/end 的轨迹查询应返回 422，实际 200: {"vehicle_id":1,"start":"2026-12-29T17:58:23.995785Z","end":"2026-12-30T17:58:23.995785Z","limit":500,"downsampled":false,"points":[{"id":2,"ts":"2026-12-30T16:57:56Z","lat":0.7,"lon":121.7,"speed_kmh
+E       AssertionError: 缺少 start/end 的轨迹查询应返回 422，实际 200: {"vehicle_id":1,"start":"2026-12-29T23:51:54.062181Z","end":"2026-12-30T23:51:54.062181Z","limit":500,"downsampled":false,"points":[{"id":2,"ts":"2026-12-30T22:51:26Z","lat":0.7,"lon":121.7,"speed_kmh
 E       assert 200 == 422
 E        +  where 200 = <Response [200 OK]>.status_code
 
 verifier\test_trajectory.py:32: AssertionError
 ____________ test_trajectory_rejects_window_longer_than_seven_days ____________
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
 
     def test_trajectory_rejects_window_longer_than_seven_days(client_fixture):
         response = client_fixture.get(
@@ -596,8 +604,8 @@ E        +  where 200 = <Response [200 OK]>.status_code
 verifier\test_trajectory.py:86: AssertionError
 _________ test_trajectory_keyset_pagination_has_no_duplicates_or_gaps _________
 
-client_fixture = <httpx.Client object at 0x000001FFCFFD5090>
-fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_22160'
+client_fixture = <httpx.Client object at 0x000001A85DC751D0>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_13096'
 
     def test_trajectory_keyset_pagination_has_no_duplicates_or_gaps(client_fixture, fixture_dsn):
         expected = [p["id"] for p in fetch_points(fixture_dsn, 8)]
@@ -631,7 +639,7 @@ E        +  where 200 = <Response [200 OK]>.status_code
 verifier\test_trajectory.py:19: AssertionError
 ______________________ test_trajectory_deep_page_latency ______________________
 
-client_scale = <httpx.Client object at 0x000001FFD007F5C0>
+client_scale = <httpx.Client object at 0x000001A85DE723F0>
 
     def test_trajectory_deep_page_latency(client_scale):
         start = "2026-01-01T00:00:00Z"
@@ -665,8 +673,8 @@ client_scale = <httpx.Client object at 0x000001FFD007F5C0>
 >           assert elapsed <= DEEP_PAGE_BUDGET_SECONDS, (
                 f"第 {pages + 1} 页耗时 {elapsed:.3f}s，超过单页预算 {DEEP_PAGE_BUDGET_SECONDS}s（重试一次后仍超时）"
             )
-E           AssertionError: 第 1 页耗时 1.031s，超过单页预算 0.3s（重试一次后仍超时）
-E           assert 1.0307467000002362 <= 0.3
+E           AssertionError: 第 1 页耗时 1.044s，超过单页预算 0.3s（重试一次后仍超时）
+E           assert 1.0435302000005322 <= 0.3
 
 verifier\test_trajectory.py:163: AssertionError
 ============================== warnings summary ===============================
@@ -704,5 +712,5 @@ FAILED verifier\test_trajectory.py::test_trajectory_requires_start_and_end - ...
 FAILED verifier\test_trajectory.py::test_trajectory_rejects_window_longer_than_seven_days
 FAILED verifier\test_trajectory.py::test_trajectory_keyset_pagination_has_no_duplicates_or_gaps
 FAILED verifier\test_trajectory.py::test_trajectory_deep_page_latency - Asser...
-27 failed, 5 passed, 1 warning in 48.97s
-RESULT: 5 passed, 27 failed, 0 skipped, total=32, elapsed=49.6s, exit=1
+27 failed, 5 passed, 1 warning in 51.32s
+RESULT: 5 passed, 27 failed, 0 skipped, total=32, elapsed=52.1s, exit=1

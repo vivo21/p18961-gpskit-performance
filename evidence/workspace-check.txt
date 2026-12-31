@@ -1,18 +1,18 @@
 # clean clone of https://github.com/vivo21/p18961-gpskit-workspace (branch workspace)
 
 git clone exit=0 
-clone HEAD=4ff71e6aff956db5d6ed8bae3166308ee27f054b
+clone HEAD=7e3927936abf36e6bb7282bb040eb6e6298f27ae
 files=80
 suspicious_paths=[]
 offline pip install exit=0 
 alembic upgrade head exit=0
 seed (50 vehicles / 10 days / 2 hot) exit=0
-seed done: {'vehicles': 50, 'trajectory_points': 345840, 'daily_stats': 260, 'latest_positions': 50, 'trajectory_table_size': '43 MB', 'elapsed_seconds': 3.94, 'seed': 20261227}
-visible backend tests exit=0: 5 passed in 0.23s
+seed done: {'vehicles': 50, 'trajectory_points': 345840, 'daily_stats': 260, 'latest_positions': 50, 'trajectory_table_size': '43 MB', 'elapsed_seconds': 3.85, 'seed': 20261227}
+visible backend tests exit=0: 5 passed in 0.25s
 uvicorn GET /api/health -> 200 {"status":"ok","database":"ok"}
 uvicorn GET /api/vehicles -> 200 items=5 total=50
 uvicorn stopped (returncode=1)
-npm ci exit=0: added 188 packages in 19s
-npm run build exit=0: dist/assets/index-CMZuD-a9.css    1.36 kB │ gzip:  0.69 kB | dist/assets/index-BhAGj0qS.js   150.68 kB │ gzip: 48.92 kB | ✓ built in 582ms
-npm test exit=0:       Tests  2 passed (2) |    Start at  01:45:06 |    Duration  1.28s (transform 89ms, setup 0ms, collect 310ms, tests 84ms, environment 542ms, prepare 86ms)
-npm run e2e exit=0:   ok 1 e2e\console.spec.ts:3:1 › 车辆列表首屏显示号牌与在线状态 (294ms) |  |   1 passed (3.2s)
+npm ci exit=0: added 188 packages in 18s
+npm run build exit=0: dist/assets/index-CMZuD-a9.css    1.36 kB │ gzip:  0.69 kB | dist/assets/index-BhAGj0qS.js   150.68 kB │ gzip: 48.92 kB | ✓ built in 567ms
+npm test exit=0:       Tests  2 passed (2) |    Start at  08:14:27 |    Duration  1.24s (transform 87ms, setup 0ms, collect 296ms, tests 86ms, environment 531ms, prepare 86ms)
+npm run e2e exit=0:   ok 1 e2e\console.spec.ts:3:1 › 车辆列表首屏显示号牌与在线状态 (298ms) |  |   1 passed (3.2s)

@@ -1,5 +1,5 @@
 # label: solution-ref
-# commit: 83e3129afb4b4bc16b5cb055567299155327bc2e
+# commit: 738ed21ac2e47870191366dafb48f9572142fc37
 # database: gpskit_p18961_scale_ref
 # cmd: GPSKIT_DATABASE_URL=... python scripts/measure_perf.py
 # exit: 0
@@ -9,7 +9,7 @@ database: 127.0.0.1:5433/gpskit_p18961_scale_ref
 sqlalchemy: 2.0.41
 fastapi: 0.115.14
 explain narrow: buffers=506 execution_ms=1.2 relations=['trajectory_points_y2026m03'] indexes=['trajectory_points_y2026m03_vehicle_id_ts_id_idx'] seq_scan=[]
-deep page: pages=30 timings_s=[0.0062, 0.0063, 0.0067, 0.0065, 0.006] median_s=0.0063 first_ids=[3001, 3002, 3003]
-list200: status=200 items=200 total=2000 trajectory_scans=0 latest_scans=3 vehicles_scans=3 elapsed_s=0.0184
+deep page: pages=30 timings_s=[0.006, 0.0059, 0.0061, 0.0058, 0.0059] median_s=0.0059 first_ids=[3001, 3002, 3003]
+list200: status=200 items=200 total=2000 business_sql=1 trajectory_scans=0 elapsed_s=0.0160
 export100k: status=200 lines=100000 peak_mib=32.02
 table: rows=31283100 total_size=5410 MB
