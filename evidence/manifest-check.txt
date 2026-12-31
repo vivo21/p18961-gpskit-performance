@@ -1,2 +1,2 @@
-manifest entries=146 tracked=146 checked=146 bad=0
+manifest entries=157 tracked=157 checked=157 bad=0
 manifest-check=PASS

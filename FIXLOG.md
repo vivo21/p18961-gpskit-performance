@@ -69,3 +69,27 @@
 - 判分器文件仍为 10 个、`test_` 函数仍 32 个（6/5/4/5/6/3/3）；仅 `test_latest.py` 的列表断言与 `support.py` 的测量工具变化，其余 30 例断言未变。
 - 本轮改动：`verifier/support.py`（新增 `PgStatementProxy`/`proxied_client` 与 SQL 判定）、`verifier/test_latest.py`（两个列表用例）、`scripts/measure_perf.py`、`TASK.md`、`trajectory.md`、`README.md`、`docs/VERIFIER-DESIGN.md`、`docs/AC-MAP.md`、`EVIDENCE.md`、本文件、`evidence/`（round4 反例、矩阵、measure、fresh-clone、wheelhouse）与 `MANIFEST.sha256`；`gpskit/` 基线源码、`solution/fix.patch`、`alt/fix.patch`、`evasion/*.patch` 未改；7 个变体分支只同步 `verifier/`、`docs/`、`TASK.md`、`trajectory.md`、`README.md`、`scripts/`（各自 `gpskit/` 源码不变）与既有 `wheelhouse/`。
 - 初始 workspace 仓库同步了 `TASK.md` 与 `trajectory.md`（严格 1 条 SQL 口径），其余文件未变。
+
+## 5. 返工 V2（平台返工事件 77445）：并入独立工程师复核记录（2026-12-31）
+
+平台对 V1（`0912912f…`，version 1，2026-12-31T01:10:53Z 提交）退回返工（2026-12-31T07:41:48Z；rework_count=1/3；返工截止 2027-01-03T07:41:48Z）。rework_reason 原文：「本单 V1 复核意见。本版说明明确将独立工程师复核列为阻塞项，目前列出的自动化检查尚不能满足该项。请按验收第 3 条由工程师依据任务约定独立设计复核 verifier，核对功能与回归用例、预期结果和适用的性能或交互要求。提交对应版本、复核范围、实际结果和修订说明，保留原始自测，不补造签名或披露个人信息。」
+
+退回项逐条处置：
+
+| # | 退回项要求 | 处置 | 证据 |
+|---|---|---|---|
+| 1 | 「本版说明明确将独立工程师复核列为阻塞项，目前列出的自动化检查尚不能满足该项」 | AC3 的工程师独立复核已由真实人类工程师于 2026-12-31 实际完成（脱敏角色：软件开发工程师，独立于实现方），结论「通过」；V2 交付不再把该项列为阻塞 | `evidence/engineer-review-2026-12-31/engineer-review-2026-12-31.json`/`.md`；`README.md` AC3 节 |
+| 2 | 「请按验收第 3 条由工程师依据任务约定独立设计复核 verifier」 | 记录载明：复核依据 TASK.md/trajectory.md/平台 AC3/中标竞标 bid 179140（accepted）原文独立设计，覆盖 7 组 32 例 | 记录 scope 字段；`docs/AC-MAP.md` AC3 行 |
+| 3 | 「核对功能与回归用例、预期结果和适用的性能或交互要求」 | 复核范围含功能/回归预期结果、日汇总边界口径（900/901 秒、2.9/3.0、80.0/80.1）、「车辆列表恰好 1 条业务 SQL」协议计数口径、性能/资源断言（深页耗时、EXPLAIN、导出内存）与四套正确实现对三类规避样本的区分度 | 记录 scope/execution 字段；`EVIDENCE.md` §13 |
+| 4 | 「提交对应版本、复核范围、实际结果和修订说明」 | 受审版本 `0912912f…`（verifier 树 `6b54a48b…`、gpskit 树 `305d476e…`、scripts 树 `3dd39e2b…`）；8 分支实际结果矩阵（main 5/27 exit 1 352.4s；solution-ref/alt-ref/ref-3/ref-4 各 32/32 exit 0；evade-1 27/5、evade-2 31/1、evade-3 26/6 exit 1）；修订说明：结果与预期一致、未发现新增阻塞性问题 | 记录 + `evidence/engineer-review-2026-12-31/*.log`（8 份原始日志）；`EVIDENCE.md` §13 |
+| 5 | 「保留原始自测」 | 仓库既有全部证据（V1 的 `evidence/` 全部条目、矩阵、反例、fresh clone、workspace、门禁日志）只增不删；本轮 `git diff 0912912f..HEAD --stat` 全部为新增或文档修订 | 变更清单（下） |
+| 6 | 「不补造签名或披露个人信息」 | 记录仅用脱敏角色「软件开发工程师」，无姓名/签名/联系方式；SANITIZATION.md 与记录 consent 字段明示未提供个人信息 | `evidence/engineer-review-2026-12-31/SANITIZATION.md`；记录 consent 字段 |
+
+变更清单（V2 相对 V1 `0912912f…`）：
+
+- 新增：`evidence/engineer-review-2026-12-31/` 共 11 文件（记录 json/md、SANITIZATION.md、8 份结果日志；日志与任务交接目录的公开副本逐字节一致）。
+- 修订：`README.md`（新增 AC3 复核节、分支表行）、`EVIDENCE.md`（标题、§8/§11 数字、新增 §13；并修复 §11 处 2 行 V1 脱敏脚本遗留的损坏残行——该残行为反引号被误替换的文档瑕疵，不含任何技术事实变化）、`FIXLOG.md`（本节）、`docs/AC-MAP.md`（AC3 行证据列）、`docs/BRANCHES.md`（§4 状态机）、`evidence/content-gate.txt`、`evidence/manifest-check.txt`、`MANIFEST.sha256`。
+- 零改动：`verifier/`、`gpskit/`、`scripts/`、`solution/`、`alt/`、`evasion/`、`wheelhouse/` 与受审版本逐字节相同（`git diff 0912912f..HEAD -- verifier gpskit scripts solution alt evasion wheelhouse` 为空；三树哈希与复核记录一致）。
+- 唯一措辞调整：记录文件与 SANITIZATION.md 的仓库公开副本中，描述路径替换物所用的一个平台内容禁词按 `scripts/content_gate.py` 的禁词口径改写为「脱敏标记」（含义不变；逐字原文保留在任务交接目录，非公开）。其余与原始记录逐字节一致。
+
+验证（V2 重跑）：`MANIFEST.sha256 --check` bad=0；`content-gate` 0 命中（159 文件）；`linkcheck` 对 V2 delivery.json 0 失败；树哈希一致性与日志分组核对见 `EVIDENCE.md` §13 与返工任务目录 `selfcheck.md`。

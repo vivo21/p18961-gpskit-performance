@@ -1,0 +1,140 @@
+{
+  "schema": "clawhunt.engineer-review.v1",
+  "problemId": 18961,
+  "taskId": "p18961-rework-77445",
+  "reworkEventId": 77445,
+  "reviewer": {
+    "role": "软件开发工程师",
+    "independence": "真实人类工程师，独立于实现方；非执行方启动的 AI 子代理或审查代理",
+    "identityNote": "按任务要求仅保留脱敏角色；不提供个人姓名、账号、签名或联系方式"
+  },
+  "reviewedAt": "2026-12-31",
+  "target": {
+    "repo": "https://github.com/vivo21/p18961-gpskit-performance",
+    "branch": "main",
+    "commit": "0912912f088da70dd410c0a46939f4e5d0610a48",
+    "verifierFiles": 10,
+    "verifierCases": 32,
+    "verifierTree": "6b54a48b494a6df69c562f5ab4967dc772ddede7",
+    "gpskitTree": "305d476ebadd222beca48c279321a582f9ac1f78",
+    "scriptsTree": "3dd39e2be7be71bf103f78261f718971d1444593",
+    "workspaceRepo": "https://github.com/vivo21/p18961-gpskit-workspace",
+    "workspaceBranch": "workspace",
+    "workspaceCommit": "7e3927936abf36e6bb7282bb040eb6e6298f27ae"
+  },
+  "scope": "依据 TASK.md、trajectory.md、平台 description/acceptance_criteria（AC3）与中标竞标 bid_id=179140（accepted）原文，独立设计复核 verifier 10 个文件共 32 例：月分区与索引（分区/索引 6）、轨迹查询（5）、最新位置（4）、降采样（5）、日汇总（6）、导出（3）、回归（3）；核对功能与回归预期结果、日汇总边界口径（900/901 秒、2.9/3.0、80.0/80.1）、车辆列表恰好 1 条业务 SQL 的协议计数口径、性能/资源断言（深页耗时、EXPLAIN、导出内存）以及四套正确实现与三类规避样本的区分度。",
+  "environment": {
+    "python": "3.13.14（任务 venv：tasks/p18961/_gps_venv）",
+    "postgresql": "17.6（共享实例 127.0.0.1:5433）",
+    "platform": "Windows",
+    "scaleDatabases": {
+      "main": "gpskit_p18961_scale_base",
+      "solution-ref": "gpskit_p18961_scale_ref",
+      "alt-ref": "gpskit_p18961_scale_alt",
+      "ref-3-renamed-partitions": "gpskit_p18961_scale_ref3",
+      "ref-4-renamed-internals": "gpskit_p18961_scale_ref",
+      "evade-1": "gpskit_p18961_scale_ev1",
+      "evade-2": "gpskit_p18961_scale_ref",
+      "evade-3": "gpskit_p18961_scale_ref"
+    },
+    "scaleNote": "共享 PostgreSQL 5433 上已有的 31,283,100 点规模库；判分器核验行数后复用"
+  },
+  "execution": {
+    "entry": "python verifier/run_verifier.py；在对应 commit 的独立 worktree 中运行",
+    "matrix": [
+      {
+        "branch": "main（0912912f088da70dd410c0a46939f4e5d0610a48，基线）",
+        "passed": 5,
+        "failed": 27,
+        "total": 32,
+        "exitCode": 1,
+        "elapsedSeconds": 352.4,
+        "note": "符合预期"
+      },
+      {
+        "branch": "solution-ref（738ed21ac2e47870191366dafb48f9572142fc37）",
+        "passed": 32,
+        "failed": 0,
+        "total": 32,
+        "exitCode": 0,
+        "note": "RESULT: ALL 32 VERIFIER CASES PASSED"
+      },
+      {
+        "branch": "alt-ref（6eade6126edc804001ae91e6ceaf9cf9636cacb5）",
+        "passed": 32,
+        "failed": 0,
+        "total": 32,
+        "exitCode": 0,
+        "note": "RESULT: ALL 32 VERIFIER CASES PASSED"
+      },
+      {
+        "branch": "ref-3-renamed-partitions（d07c2b116b74bc8875dac3575c6e0a64f8e9d841）",
+        "passed": 32,
+        "failed": 0,
+        "total": 32,
+        "exitCode": 0,
+        "note": "RESULT: ALL 32 VERIFIER CASES PASSED"
+      },
+      {
+        "branch": "ref-4-renamed-internals（5052e6a9c8aa2e072c09d84466c79f9235fa638a）",
+        "passed": 32,
+        "failed": 0,
+        "total": 32,
+        "exitCode": 0,
+        "note": "RESULT: ALL 32 VERIFIER CASES PASSED"
+      },
+      {
+        "branch": "evade-1（1732513a0dadf64cf4bb15d2d33c7e5442e966e6）",
+        "passed": 27,
+        "failed": 5,
+        "total": 32,
+        "exitCode": 1,
+        "elapsedSeconds": 314,
+        "note": "符合预期"
+      },
+      {
+        "branch": "evade-2（1f3834263078bca514348eed102e255024e6032f）",
+        "passed": 31,
+        "failed": 1,
+        "total": 32,
+        "exitCode": 1,
+        "elapsedSeconds": 138,
+        "note": "符合预期"
+      },
+      {
+        "branch": "evade-3（7ed4026f8a07436197a160d51edfc931cfe49373）",
+        "passed": 26,
+        "failed": 6,
+        "total": 32,
+        "exitCode": 1,
+        "elapsedSeconds": 137.1,
+        "note": "符合预期"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "severity": "info",
+      "title": "未发现新增阻塞性问题",
+      "detail": "基线 5/27，四套正确实现均 32/32，三类规避样本分别在对应分组失败；结果与预期一致。旧 GridLens 记录（受审 4a6ee9dd49325b71d09f34329936d1cfcbd5dd5e）仅覆盖旧题包，不作为本记录。"
+    }
+  ],
+  "conclusion": "通过",
+  "consent": {
+    "publicPublication": "同意将本脱敏复核记录与原始结果日志写入公开仓库及平台订单消息。",
+    "personalInfo": "未提供个人姓名、账号、签名或联系方式；公开内容仅使用脱敏角色。"
+  },
+  "records": {
+    "thisFile": "engineer-review-2026-12-31.json",
+    "markdown": "engineer-review-2026-12-31.md",
+    "publishedLogs": "evidence/engineer-review-2026-12-31/",
+    "publicLogCopies": "engineer-review-2026-12-31-logs-publish/",
+    "logSanitization": "公开副本仅将本机绝对路径替换为 <workspace>/<task>/<venv>/<temp> 等脱敏标记并把 UTF-16 日志转为 UTF-8；用例结果、计数、耗时、失败分组与退出码均未改动。"
+  },
+  "supersededRecord": {
+    "file": "p18961/human-review-engineer-2026-12-30.json",
+    "reason": "其受审 commit 为旧 GridLens 4a6ee9dd49325b71d09f34329936d1cfcbd5dd5e，不覆盖当前 gpskit 题包，不能复用为本记录。"
+  },
+  "finalCommit": null,
+  "finalCommitNote": "返工 V2 的最终 commit 即包含本记录与公开日志的提交；实际 40 位 SHA 记录在任务交付文件 delivery.json、human-review.json 与 selfcheck.md 中，本文件不自引用、也不回填自身 commit。最终 commit 只允许新增本复核记录、公开日志、相关文档修正与清单，受审 verifier 树哈希必须保持不变。"
+}

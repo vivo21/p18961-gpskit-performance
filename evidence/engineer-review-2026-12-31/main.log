@@ -1,0 +1,801 @@
+FFFFF.FFF.FFFFFFFFF..FFFFFFF.FFF                                         [100%]
+================================== FAILURES ===================================
+______ test_downsampled_point_count_equals_window_minutes_plus_endpoints ______
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+
+    def test_downsampled_point_count_equals_window_minutes_plus_endpoints(client_fixture):
+        body = _track(client_fixture, True)
+        points = body["points"]
+>       assert body.get("downsampled") is True, "downsample=true 鏃跺搷搴斿簲澹版槑 downsampled=true"
+E       AssertionError: downsample=true 鏃跺搷搴斿簲澹版槑 downsampled=true
+E       assert False is True
+E        +  where False = <built-in method get of dict object at 0x000002125EB21180>('downsampled')
+E        +    where <built-in method get of dict object at 0x000002125EB21180> = {'count': 100, 'downsampled': False, 'end': '2026-03-05T08:30:00Z', 'points': [{'heading': 90.0, 'id': 1000000, 'lat':...on': 121.00599546909149, ...}, {'heading': 90.0, 'id': 1000005, 'lat': 0.0, 'lon': 121.00749433636436, ...}, ...], ...}.get
+
+verifier\test_downsample.py:40: AssertionError
+---------------------------- Captured stdout setup ----------------------------
+[setup] fixture db=gpskit_p18961_fix_18608 points=550 t=1.1s
+[setup] reuse scale db=127.0.0.1:5433/gpskit_p18961_scale_base
+[setup] uvicorn fixture -> http://127.0.0.1:60236 (pid 2180)
+[setup] uvicorn scale -> http://127.0.0.1:60241 (pid 20540)
+______________ test_downsampled_mileage_error_within_two_percent ______________
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+
+    def test_downsampled_mileage_error_within_two_percent(client_fixture):
+        body = _track(client_fixture, True)
+        points = body["points"]
+        assert len(points) >= 2
+        downsampled_km = sum(
+            haversine_km(a["lat"], a["lon"], b["lat"], b["lon"]) for a, b in zip(points, points[1:])
+        )
+        error = abs(downsampled_km - TRACK_FULL_KM) / TRACK_FULL_KM
+>       assert error <= 0.02, f"鎶界█鍚庨噷绋?{downsampled_km:.6f} 涓庡師濮?{TRACK_FULL_KM:.6f} 璇樊 {error:.4%} 瓒呰繃 2%"
+E       AssertionError: 鎶界█鍚庨噷绋?11.333333 涓庡師濮?24.913333 璇樊 54.5090% 瓒呰繃 2%
+E       assert 0.5450896441002335 <= 0.02
+
+verifier\test_downsample.py:56: AssertionError
+_____________________ test_downsampled_keeps_stop_points ______________________
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+
+    def test_downsampled_keeps_stop_points(client_fixture):
+        body = _track(client_fixture, True)
+        points = body["points"]
+>       assert len(points) == TRACK_DOWNSAMPLED_POINTS, (
+            f"鎶界█鍚庢€荤偣鏁板簲涓?32锛屽疄闄?{len(points)}锛堝疄鏃惰繑鍥炲叏閮ㄥ師濮嬬偣璇存槑鏈仛鏈嶅姟绔娊绋€锛?
+        )
+E       AssertionError: 鎶界█鍚庢€荤偣鏁板簲涓?32锛屽疄闄?100锛堝疄鏃惰繑鍥炲叏閮ㄥ師濮嬬偣璇存槑鏈仛鏈嶅姟绔娊绋€锛?
+E       assert 100 == 32
+E        +  where 100 = len([{'heading': 90.0, 'id': 1000000, 'lat': 0.0, 'lon': 121.0, ...}, {'heading': 90.0, 'id': 1000001, 'lat': 0.0, 'lon': ....0, 'lon': 121.00599546909149, ...}, {'heading': 90.0, 'id': 1000005, 'lat': 0.0, 'lon': 121.00749433636436, ...}, ...])
+
+verifier\test_downsample.py:62: AssertionError
+_________________ test_downsampled_keeps_highest_speed_point __________________
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+
+    def test_downsampled_keeps_highest_speed_point(client_fixture):
+        body = _track(client_fixture, True)
+        points = body["points"]
+>       assert len(points) == TRACK_DOWNSAMPLED_POINTS, (
+            f"鎶界█鍚庢€荤偣鏁板簲涓?32锛屽疄闄?{len(points)}"
+        )
+E       AssertionError: 鎶界█鍚庢€荤偣鏁板簲涓?32锛屽疄闄?100
+E       assert 100 == 32
+E        +  where 100 = len([{'heading': 90.0, 'id': 1000000, 'lat': 0.0, 'lon': 121.0, ...}, {'heading': 90.0, 'id': 1000001, 'lat': 0.0, 'lon': ....0, 'lon': 121.00599546909149, ...}, {'heading': 90.0, 'id': 1000005, 'lat': 0.0, 'lon': 121.00749433636436, ...}, ...])
+
+verifier\test_downsample.py:74: AssertionError
+______________ test_downsample_can_be_disabled_to_get_raw_points ______________
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+
+    def test_downsample_can_be_disabled_to_get_raw_points(client_fixture):
+        downsampled = _track(client_fixture, True)
+>       assert len(downsampled["points"]) == TRACK_DOWNSAMPLED_POINTS, (
+            f"downsample=true 搴斾负 32 涓偣锛屽疄闄?{len(downsampled['points'])}"
+        )
+E       AssertionError: downsample=true 搴斾负 32 涓偣锛屽疄闄?100
+E       assert 100 == 32
+E        +  where 100 = len([{'heading': 90.0, 'id': 1000000, 'lat': 0.0, 'lon': 121.0, ...}, {'heading': 90.0, 'id': 1000001, 'lat': 0.0, 'lon': ....0, 'lon': 121.00599546909149, ...}, {'heading': 90.0, 'id': 1000005, 'lat': 0.0, 'lon': 121.00749433636436, ...}, ...])
+
+verifier\test_downsample.py:86: AssertionError
+_____________________ test_export_memory_peak_is_bounded ______________________
+
+inproc_scale_app = <fastapi.applications.FastAPI object at 0x0000021260AB6900>
+
+    def test_export_memory_peak_is_bounded(inproc_scale_app):
+        from fastapi.testclient import TestClient
+    
+        with TestClient(inproc_scale_app) as client:
+            # 棰勭儹锛氬垵濮嬪寲寮曟搸/杩炴帴姹狅紝閬垮厤鎶婇娆¤繛鎺ュ紑閿€璁″叆宄板€?
+            with client.stream(
+                "GET",
+                _url(),
+                params={"start": START, "end": "2026-01-01T00:10:00Z"},
+                headers=auth_headers(ADMIN_KEY),
+            ) as warm:
+                assert warm.status_code == 200, warm.read().decode("utf-8", "replace")[:200]
+                for _ in warm.iter_lines():
+                    pass
+    
+            tracemalloc.start()
+            lines = 0
+            try:
+                with client.stream(
+                    "GET",
+                    _url(),
+                    params={"start": START, "end": END_100K},
+                    headers=auth_headers(ADMIN_KEY),
+                ) as response:
+                    assert response.status_code == 200, response.read().decode("utf-8", "replace")[:300]
+                    for chunk in response.iter_raw():
+                        lines += chunk.count(b"\n")
+                _current, peak = tracemalloc.get_traced_memory()
+            finally:
+                tracemalloc.stop()
+        assert lines == 100_000, f"娴佸紡瀵煎嚭搴旀秷璐?100,000 琛岋紝瀹為檯 {lines}"
+        budget_mib = EXPORT_MEMORY_BUDGET_BYTES / 1024 / 1024
+>       assert peak < EXPORT_MEMORY_BUDGET_BYTES, (
+            f"娴佸紡瀵煎嚭 10 涓囩偣鐨勮繘绋嬪唴瀛樺嘲鍊?{peak / 1024 / 1024:.1f} MiB锛岃秴杩?{budget_mib:.0f} MiB 棰勭畻"
+            "锛堟妸鍏ㄩ儴琛岃杩涘唴瀛樺啀搴忓垪鍖栦細瑙﹀彂璇ユ柇瑷€锛?
+        )
+E       AssertionError: 娴佸紡瀵煎嚭 10 涓囩偣鐨勮繘绋嬪唴瀛樺嘲鍊?84.0 MiB锛岃秴杩?40 MiB 棰勭畻锛堟妸鍏ㄩ儴琛岃杩涘唴瀛樺啀搴忓垪鍖栦細瑙﹀彂璇ユ柇瑷€锛?
+E       assert 88100098 < 41943040
+
+verifier\test_export.py:96: AssertionError
+_______________________ test_export_over_limit_rejected _______________________
+
+client_scale = <httpx.Client object at 0x000002125EA26190>
+
+    def test_export_over_limit_rejected(client_scale):
+        headers = auth_headers(ADMIN_KEY)
+        # TASK 搂3.4锛?export 鐨?start銆乪nd 蹇呴』鍚屾椂鎻愪緵锛岀己浠讳竴 鈫?422 INVALID_WINDOW銆?
+        for params in ({}, {"start": START}, {"end": END_100K}):
+            with client_scale.stream("GET", _url(), params=params, headers=headers) as missing:
+                status = missing.status_code
+                body_text = missing.read().decode("utf-8", "replace")
+>           assert status == 422, (
+                f"/export 缂哄皯 start/end锛坧arams={params}锛夊簲杩斿洖 422 INVALID_WINDOW锛屽疄闄?{status}: {body_text[:200]}"
+            )
+E           AssertionError: /export 缂哄皯 start/end锛坧arams={}锛夊簲杩斿洖 422 INVALID_WINDOW锛屽疄闄?200: 
+E           assert 200 == 422
+
+verifier\test_export.py:109: AssertionError
+_____________________ test_vehicle_list_uses_single_query _____________________
+
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_18608'
+
+    def test_vehicle_list_uses_single_query(fixture_dsn):
+        with ScanMeasure(fixture_dsn) as scans:
+            with proxied_client(fixture_dsn) as (client, proxy):
+                warm = client.get("/api/health")
+                assert warm.status_code == 200, warm.text
+                proxy.reset()
+                response = client.get(
+                    "/api/vehicles", params={"limit": 50}, headers=auth_headers(ADMIN_KEY)
+                )
+                queries = proxy.business_queries()
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert len(body["items"]) == 9, f"澶瑰叿搴撳簲鏈?9 杈嗚溅锛屽疄闄呰繑鍥?{len(body['items'])}"
+        assert body["total"] == 9, f"杞﹁締鎬绘暟搴斾负 9锛屽疄闄?{body['total']}"
+>       assert len(queries) == 1, (
+            f"杞﹁締鍒楄〃蹇呴』鎭板ソ鎵ц 1 鏉′笟鍔?SQL锛堝惈鎬绘暟锛夛紱瀹為檯 {len(queries)} 鏉★細"
+            + " | ".join(" ".join(q.split())[:120] for q in queries)
+        )
+E       AssertionError: 杞﹁締鍒楄〃蹇呴』鎭板ソ鎵ц 1 鏉′笟鍔?SQL锛堝惈鎬绘暟锛夛紱瀹為檯 11 鏉★細SELECT count(*) FROM vehicles WHERE ($1 = '*' OR fleet = $1) | SELECT id, plate_no, driver_name, fleet, model, created_at FROM vehicles WHERE ($1 = '*' OR fleet = $1) ORDER BY id LIMI | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i | SELECT id, ts, lat, lon, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, i
+E       assert 11 == 1
+E        +  where 11 = len(["SELECT count(*) FROM vehicles WHERE ($1 = '*' OR fleet = $1)", "SELECT id, plate_no, driver_name, fleet, model, crea...n, speed_kmh, heading, mileage_km FROM trajectory_points WHERE vehicle_id = $1 ORDER BY ts DESC, id DESC LIMIT 1', ...])
+
+verifier\test_latest.py:36: AssertionError
+________________ test_vehicle_list_has_no_n_plus_one_at_scale _________________
+
+    @contextlib.contextmanager
+    def map_httpcore_exceptions() -> typing.Iterator[None]:
+        global HTTPCORE_EXC_MAP
+        if len(HTTPCORE_EXC_MAP) == 0:
+            HTTPCORE_EXC_MAP = _load_httpcore_exceptions()
+        try:
+>           yield
+
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpx\_transports\default.py:101: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpx\_transports\default.py:250: in handle_request
+    resp = self._pool.handle_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpcore\_sync\connection_pool.py:256: in handle_request
+    raise exc from None
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpcore\_sync\connection_pool.py:236: in handle_request
+    response = connection.handle_request(
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpcore\_sync\connection.py:103: in handle_request
+    return self._connection.handle_request(request)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpcore\_sync\http11.py:136: in handle_request
+    raise exc
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpcore\_sync\http11.py:106: in handle_request
+    ) = self._receive_response_headers(**kwargs)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpcore\_sync\http11.py:177: in _receive_response_headers
+    event = self._receive_event(timeout=timeout)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpcore\_sync\http11.py:217: in _receive_event
+    data = self._network_stream.read(
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpcore\_backends\sync.py:126: in read
+    with map_exceptions(exc_map):
+         ^^^^^^^^^^^^^^^^^^^^^^^
+..\..\toolchains\Python313\Lib\contextlib.py:162: in __exit__
+    self.gen.throw(value)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+map = {<class 'TimeoutError'>: <class 'httpcore.ReadTimeout'>, <class 'OSError'>: <class 'httpcore.ReadError'>}
+
+    @contextlib.contextmanager
+    def map_exceptions(map: ExceptionMapping) -> typing.Iterator[None]:
+        try:
+            yield
+        except Exception as exc:  # noqa: PIE786
+            for from_exc, to_exc in map.items():
+                if isinstance(exc, from_exc):
+>                   raise to_exc(exc) from exc
+E                   httpcore.ReadTimeout: timed out
+
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpcore\_exceptions.py:14: ReadTimeout
+
+The above exception was the direct cause of the following exception:
+
+scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_base'
+
+    def test_vehicle_list_has_no_n_plus_one_at_scale(scale_dsn):
+        with ScanMeasure(scale_dsn) as scans:
+            with proxied_client(scale_dsn) as (client, proxy):
+                warm = client.get("/api/health")
+                assert warm.status_code == 200, warm.text
+                proxy.reset()
+                started = time.perf_counter()
+>               response = client.get(
+                    "/api/vehicles", params={"limit": 200, "offset": 0}, headers=auth_headers(ADMIN_KEY)
+                )
+
+verifier\test_latest.py:118: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpx\_client.py:1053: in get
+    return self.request(
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpx\_client.py:825: in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpx\_client.py:914: in send
+    response = self._send_handling_auth(
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpx\_client.py:942: in _send_handling_auth
+    response = self._send_handling_redirects(
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpx\_client.py:979: in _send_handling_redirects
+    response = self._send_single_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpx\_client.py:1014: in _send_single_request
+    response = transport.handle_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpx\_transports\default.py:249: in handle_request
+    with map_httpcore_exceptions():
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+..\..\toolchains\Python313\Lib\contextlib.py:162: in __exit__
+    self.gen.throw(value)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    @contextlib.contextmanager
+    def map_httpcore_exceptions() -> typing.Iterator[None]:
+        global HTTPCORE_EXC_MAP
+        if len(HTTPCORE_EXC_MAP) == 0:
+            HTTPCORE_EXC_MAP = _load_httpcore_exceptions()
+        try:
+            yield
+        except Exception as exc:
+            mapped_exc = None
+    
+            for from_exc, to_exc in HTTPCORE_EXC_MAP.items():
+                if not isinstance(exc, from_exc):
+                    continue
+                # We want to map to the most specific exception we can find.
+                # Eg if `exc` is an `httpcore.ReadTimeout`, we want to map to
+                # `httpx.ReadTimeout`, not just `httpx.TimeoutException`.
+                if mapped_exc is None or issubclass(to_exc, mapped_exc):
+                    mapped_exc = to_exc
+    
+            if mapped_exc is None:  # pragma: no cover
+                raise
+    
+            message = str(exc)
+>           raise mapped_exc(message) from exc
+E           httpx.ReadTimeout: timed out
+
+..\..\.workbuddy\clawhunt-workbench\tasks\p18961\_gps_venv\Lib\site-packages\httpx\_transports\default.py:118: ReadTimeout
+_______________ test_vehicle_without_recent_position_is_offline _______________
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+
+    def test_vehicle_without_recent_position_is_offline(client_fixture):
+        old = client_fixture.get("/api/vehicles/6", headers=auth_headers(ADMIN_KEY))
+        assert old.status_code == 200, old.text
+>       assert old.json()["online"] is False, "鏈€鍚庝綅缃湪 2025-12-01 鐨勮溅杈嗗簲鏄剧ず绂荤嚎"
+E       AssertionError: 鏈€鍚庝綅缃湪 2025-12-01 鐨勮溅杈嗗簲鏄剧ず绂荤嚎
+E       assert True is False
+
+verifier\test_latest.py:142: AssertionError
+______________ test_monthly_partitions_or_brin_equivalent_exist _______________
+
+scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_base'
+
+    def test_monthly_partitions_or_brin_equivalent_exist(scale_dsn):
+        info = partition_info(scale_dsn)
+        assert info["exists"], "trajectory_points 琛ㄤ笉瀛樺湪"
+        indexes = get_index_defs(scale_dsn)
+        if info["partitioned"]:
+            assert "RANGE" in (info["partkey"] or "").upper(), f"鍒嗗尯閿笉鏄?RANGE: {info['partkey']}"
+            assert "ts" in (info["partkey"] or ""), f"鍒嗗尯閿繀椤诲寘鍚?ts: {info['partkey']}"
+            leaves = info["leaves"]
+            assert leaves, "trajectory_points 鏄垎鍖鸿〃浣嗘病鏈夊彾瀛愬垎鍖?
+            by_month: dict[tuple[int, int], str] = {}
+            for child in leaves:
+                parsed = parse_bound(child["bound"])
+                assert parsed is not None, f"鍒嗗尯 {child['name']} 杈圭晫鏃犳硶瑙ｆ瀽: {child['bound']}"
+                lower, upper = parsed
+                assert (lower.day, lower.hour, lower.minute, lower.second) == (1, 0, 0, 0), (
+                    f"鍒嗗尯 {child['name']} 涓嬬晫涓嶆槸鏁存湀璧风偣: {child['bound']}"
+                )
+                expected_upper = (
+                    month_first(lower.year + 1, 1) if lower.month == 12 else month_first(lower.year, lower.month + 1)
+                )
+                assert upper == expected_upper, f"鍒嗗尯 {child['name']} 涓婄晫涓嶆槸涓嬩釜鏈?1 鏃?0 鐐? {child['bound']}"
+                by_month[(lower.year, lower.month)] = child["name"]
+            for month in range(1, 7):
+                assert (2026, month) in by_month, f"缂哄皯 2026-{month:02d} 鐨勬暣鏈堝垎鍖?
+        else:
+            brin = [
+                i
+                for i in indexes
+                if i["method"] == "brin" and i["valid"] and re.search(r"\(ts\)", i["definition"])
+            ]
+>           assert brin, "鍗曡〃瀹炵幇蹇呴』鍦?ts 涓婂缓绔嬫湁鏁?BRIN 绱㈠紩锛堝惁鍒欒涓烘棦鏈垎鍖轰篃鏈仛绛夋晥鏈堣鍓級"
+E           AssertionError: 鍗曡〃瀹炵幇蹇呴』鍦?ts 涓婂缓绔嬫湁鏁?BRIN 绱㈠紩锛堝惁鍒欒涓烘棦鏈垎鍖轰篃鏈仛绛夋晥鏈堣鍓級
+E           assert []
+
+verifier\test_pg_partitions.py:73: AssertionError
+_______________ test_time_window_query_prunes_to_matching_month _______________
+
+scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_base'
+
+    def test_time_window_query_prunes_to_matching_month(scale_dsn):
+        info = partition_info(scale_dsn)
+        explain = explain_json(scale_dsn, NARROW_QUERY)
+        nodes = plan_nodes(explain)
+        buffers = plan_buffers(explain)
+>       assert buffers < BUFFER_BUDGET_PAGES, (
+            f"鍙煡 2026-03-15 涓€澶╁嵈璇诲彇 {buffers} 涓叡浜〉锛堥槇鍊?{BUFFER_BUDGET_PAGES}锛夛紝娌℃湁鍋氬埌鎸夋湀瑁佸壀"
+        )
+E       AssertionError: 鍙煡 2026-03-15 涓€澶╁嵈璇诲彇 322424 涓叡浜〉锛堥槇鍊?4000锛夛紝娌℃湁鍋氬埌鎸夋湀瑁佸壀
+E       assert 322424 < 4000
+
+verifier\test_pg_partitions.py:83: AssertionError
+___________________ test_vehicle_time_composite_index_used ____________________
+
+scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_base'
+
+    def test_vehicle_time_composite_index_used(scale_dsn):
+        info = partition_info(scale_dsn)
+        defs = get_index_defs(scale_dsn)
+        composite = [d for d in defs if is_vehicle_time_composite(d)]
+        if info.get("partitioned"):
+            leaves = [c["name"] for c in info["leaves"]]
+            parent_composite = [d for d in composite if d["table"] == "trajectory_points"]
+            missing = [leaf for leaf in leaves if not any(d["table"] == leaf for d in composite)]
+            assert parent_composite or (leaves and not missing), (
+                "鏈堝垎鍖鸿〃缂哄皯 (vehicle_id, ts[, id]) 澶嶅悎绱㈠紩锛氭棦娌℃湁鐖惰〃涓婄殑鍒嗗尯澶嶅悎绱㈠紩锛?
+                f"涔熸病鏈夎鐩栧叏閮ㄥ彾瀛愬垎鍖猴紱缂哄皯澶嶅悎绱㈠紩鐨勫彾瀛愬垎鍖?{missing[:10]}"
+            )
+        else:
+>           assert composite, "trajectory_points 涓婃病鏈?(vehicle_id, ts[, id]) 澶嶅悎绱㈠紩"
+E           AssertionError: trajectory_points 涓婃病鏈?(vehicle_id, ts[, id]) 澶嶅悎绱㈠紩
+E           assert []
+
+verifier\test_pg_partitions.py:132: AssertionError
+____________ test_large_table_narrow_query_has_no_full_table_scan _____________
+
+scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_base'
+
+    def test_large_table_narrow_query_has_no_full_table_scan(scale_dsn):
+        explain = explain_json(scale_dsn, NARROW_QUERY)
+        nodes = plan_nodes(explain)
+        relations = trajectory_relations(scale_dsn)
+        seq_scans = [
+            n
+            for n in nodes
+            if n.get("Node Type") == "Seq Scan" and n.get("Relation Name") in relations
+        ]
+>       assert not seq_scans, f"绐勬椂闂寸獥鏌ヨ鍑虹幇鍏ㄨ〃椤哄簭鎵弿: {[n.get('Relation Name') for n in seq_scans]}"
+E       AssertionError: 绐勬椂闂寸獥鏌ヨ鍑虹幇鍏ㄨ〃椤哄簭鎵弿: ['trajectory_points']
+E       assert not [{'Actual Loops': 3, 'Actual Rows': 5760, 'Actual Startup Time': 21.168, 'Actual Total Time': 23556.868, ...}]
+
+verifier\test_pg_partitions.py:154: AssertionError
+_______________________ test_cross_month_query_complete _______________________
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_18608'
+
+    def test_cross_month_query_complete(client_fixture, fixture_dsn):
+        import psycopg
+        from support import pg_url
+    
+        start = "2025-12-31T23:50:00Z"
+        end = "2026-01-01T00:15:00Z"
+        with psycopg.connect(pg_url(fixture_dsn)) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id FROM trajectory_points WHERE vehicle_id = 8 AND ts >= %s AND ts <= %s ORDER BY ts, id",
+                    (start, end),
+                )
+                expected_ids = [r[0] for r in cur.fetchall()]
+        assert len(expected_ids) == 151, "澶瑰叿搴撹法鏈堢獥鍙ｅ簲鏈?151 涓偣"
+        response = client_fixture.get(
+            "/api/vehicles/8/trajectory",
+            params={"start": start, "end": end, "limit": 500},
+            headers=auth_headers(ADMIN_KEY),
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        ids = [p["id"] for p in body["points"]]
+>       assert ids == expected_ids, (
+            f"璺ㄦ湀鏌ヨ搴旇繑鍥炲叏閮?151 涓偣锛涘疄闄?{len(ids)} 涓紝鍓?3 涓?{ids[:3]}锛屽悗 3 涓?{ids[-3:]}"
+        )
+E       AssertionError: 璺ㄦ湀鏌ヨ搴旇繑鍥炲叏閮?151 涓偣锛涘疄闄?100 涓紝鍓?3 涓?[8000000, 8000001, 8000002]锛屽悗 3 涓?[8000097, 8000098, 8000099]
+E       assert [8000000, 800... 8000005, ...] == [8000000, 800... 8000005, ...]
+E         
+E         Right contains 51 more items, first extra item: 8000100
+E         Use -v to get more diff
+
+verifier\test_pg_partitions.py:185: AssertionError
+_______________ test_partition_maintenance_script_is_idempotent _______________
+
+scale_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_scale_base'
+
+    def test_partition_maintenance_script_is_idempotent(scale_dsn):
+        info_before = partition_info(scale_dsn)
+        first = run_maintenance(scale_dsn, "2026-07", "2026-09")
+>       assert first.returncode == 0, f"绗竴娆℃墽琛屽垎鍖虹淮鎶ゅけ璐ワ細{first.stdout} {first.stderr}"
+E       AssertionError: 绗竴娆℃墽琛屽垎鍖虹淮鎶ゅけ璐ワ細{"error": {"code": "NOT_IMPLEMENTED", "message": "鏈堜唤鍒嗗尯缁存姢灏氭湭瀹炵幇"}}
+E          
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['<venv>\\Scripts\\python.exe', ...-end', '2026-09'], returncode=1, stdout='{"error": {"code": "NOT_IMPLEMENTED", "message": "鏈堜唤鍒嗗尯缁存姢灏氭湭瀹炵幇"}}\n', stderr='').returncode
+
+verifier\test_pg_partitions.py:194: AssertionError
+________________________ test_auth_and_fleet_isolation ________________________
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+
+    def test_auth_and_fleet_isolation(client_fixture):
+        _assert_error(
+            client_fixture.get("/api/vehicles"),
+            401,
+            "UNAUTHORIZED",
+        )
+        _assert_error(
+            client_fixture.post(
+                "/api/vehicles/4/location", json=VALID_LOCATION, headers=auth_headers(VIEWER_KEY)
+            ),
+            403,
+            "FORBIDDEN",
+        )
+        # 鍖楀尯瀵嗛挜涓嶈兘璇诲崡鍖鸿溅杈?4锛氭寜涓嶅瓨鍦ㄥ鐞嗭紝閬垮厤娉勬紡浠栭槦鏁版嵁
+>       _assert_error(
+            client_fixture.get("/api/vehicles/4", headers=auth_headers(NORTH_KEY)),
+            404,
+            "VEHICLE_NOT_FOUND",
+        )
+
+verifier\test_regression.py:45: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+response = <Response [200 OK]>, status = 404, code = 'VEHICLE_NOT_FOUND'
+
+    def _assert_error(response, status: int, code: str) -> dict:
+>       assert response.status_code == status, f"鏈熸湜 HTTP {status}锛屽疄闄?{response.status_code}: {response.text[:300]}"
+E       AssertionError: 鏈熸湜 HTTP 404锛屽疄闄?200: {"id":4,"plate_no":"娌狝10004","driver_name":"鍒樻晱","driver_phone":null,"fleet":"south","model":"鐢靛姩閲嶅崱","online":true,"latest":{"id":4000000,"ts":"2026-03-06T03:00:00Z","lat":0.0,"lon":125.0,"speed_kmh":30.0,"heading":null,"mileage_km":null}}
+E       assert 200 == 404
+E        +  where 200 = <Response [200 OK]>.status_code
+
+verifier\test_regression.py:22: AssertionError
+___________________ test_daily_distance_matches_raw_detail ____________________
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_18608'
+
+    def test_daily_distance_matches_raw_detail(client_fixture, fixture_dsn):
+>       days = _prepare(client_fixture, 2)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\test_summary.py:93: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+verifier\test_summary.py:76: in _prepare
+    _recompute(client, vehicle_id, DATES[0], DATES[-1])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+client = <httpx.Client object at 0x000002125E891450>, vehicle_id = 2
+start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
+
+    def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
+        response = client.post(
+            f"/api/vehicles/{vehicle_id}/summary/recompute",
+            json={"from_date": start.isoformat(), "to_date": end.isoformat()},
+            headers=auth_headers(ADMIN_KEY),
+        )
+>       assert response.status_code == 200, f"閲嶇畻澶辫触 {response.status_code}: {response.text[:300]}"
+E       AssertionError: 閲嶇畻澶辫触 501: {"error":{"code":"NOT_IMPLEMENTED","message":"鏃ユ眹鎬诲閲忛噸绠楀皻鏈疄鐜?,"details":{"from_date":"2026-03-05"}}}
+E       assert 501 == 200
+E        +  where 501 = <Response [501 Not Implemented]>.status_code
+
+verifier\test_summary.py:61: AssertionError
+_______________________ test_daily_stop_seconds_correct _______________________
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_18608'
+
+    def test_daily_stop_seconds_correct(client_fixture, fixture_dsn):
+>       days = _prepare(client_fixture, 2)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\test_summary.py:103: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+verifier\test_summary.py:76: in _prepare
+    _recompute(client, vehicle_id, DATES[0], DATES[-1])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+client = <httpx.Client object at 0x000002125E891450>, vehicle_id = 2
+start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
+
+    def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
+        response = client.post(
+            f"/api/vehicles/{vehicle_id}/summary/recompute",
+            json={"from_date": start.isoformat(), "to_date": end.isoformat()},
+            headers=auth_headers(ADMIN_KEY),
+        )
+>       assert response.status_code == 200, f"閲嶇畻澶辫触 {response.status_code}: {response.text[:300]}"
+E       AssertionError: 閲嶇畻澶辫触 501: {"error":{"code":"NOT_IMPLEMENTED","message":"鏃ユ眹鎬诲閲忛噸绠楀皻鏈疄鐜?,"details":{"from_date":"2026-03-05"}}}
+E       assert 501 == 200
+E        +  where 501 = <Response [501 Not Implemented]>.status_code
+
+verifier\test_summary.py:61: AssertionError
+_____________________ test_daily_overspeed_episode_count ______________________
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_18608'
+
+    def test_daily_overspeed_episode_count(client_fixture, fixture_dsn):
+>       days = _prepare(client_fixture, 2)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\test_summary.py:114: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+verifier\test_summary.py:76: in _prepare
+    _recompute(client, vehicle_id, DATES[0], DATES[-1])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+client = <httpx.Client object at 0x000002125E891450>, vehicle_id = 2
+start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
+
+    def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
+        response = client.post(
+            f"/api/vehicles/{vehicle_id}/summary/recompute",
+            json={"from_date": start.isoformat(), "to_date": end.isoformat()},
+            headers=auth_headers(ADMIN_KEY),
+        )
+>       assert response.status_code == 200, f"閲嶇畻澶辫触 {response.status_code}: {response.text[:300]}"
+E       AssertionError: 閲嶇畻澶辫触 501: {"error":{"code":"NOT_IMPLEMENTED","message":"鏃ユ眹鎬诲閲忛噸绠楀皻鏈疄鐜?,"details":{"from_date":"2026-03-05"}}}
+E       assert 501 == 200
+E        +  where 501 = <Response [501 Not Implemented]>.status_code
+
+verifier\test_summary.py:61: AssertionError
+_______________________ test_cross_midnight_attribution _______________________
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_18608'
+
+    def test_cross_midnight_attribution(client_fixture, fixture_dsn):
+>       days = _prepare(client_fixture, 2)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+verifier\test_summary.py:124: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+verifier\test_summary.py:76: in _prepare
+    _recompute(client, vehicle_id, DATES[0], DATES[-1])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+client = <httpx.Client object at 0x000002125E891450>, vehicle_id = 2
+start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
+
+    def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
+        response = client.post(
+            f"/api/vehicles/{vehicle_id}/summary/recompute",
+            json={"from_date": start.isoformat(), "to_date": end.isoformat()},
+            headers=auth_headers(ADMIN_KEY),
+        )
+>       assert response.status_code == 200, f"閲嶇畻澶辫触 {response.status_code}: {response.text[:300]}"
+E       AssertionError: 閲嶇畻澶辫触 501: {"error":{"code":"NOT_IMPLEMENTED","message":"鏃ユ眹鎬诲閲忛噸绠楀皻鏈疄鐜?,"details":{"from_date":"2026-03-05"}}}
+E       assert 501 == 200
+E        +  where 501 = <Response [501 Not Implemented]>.status_code
+
+verifier\test_summary.py:61: AssertionError
+__________________ test_incremental_recompute_is_idempotent ___________________
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_18608'
+
+    def test_incremental_recompute_is_idempotent(client_fixture, fixture_dsn):
+>       _recompute(client_fixture, 9, date(2026, 3, 5), date(2026, 3, 7))
+
+verifier\test_summary.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+client = <httpx.Client object at 0x000002125E891450>, vehicle_id = 9
+start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
+
+    def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
+        response = client.post(
+            f"/api/vehicles/{vehicle_id}/summary/recompute",
+            json={"from_date": start.isoformat(), "to_date": end.isoformat()},
+            headers=auth_headers(ADMIN_KEY),
+        )
+>       assert response.status_code == 200, f"閲嶇畻澶辫触 {response.status_code}: {response.text[:300]}"
+E       AssertionError: 閲嶇畻澶辫触 501: {"error":{"code":"NOT_IMPLEMENTED","message":"鏃ユ眹鎬诲閲忛噸绠楀皻鏈疄鐜?,"details":{"from_date":"2026-03-05"}}}
+E       assert 501 == 200
+E        +  where 501 = <Response [501 Not Implemented]>.status_code
+
+verifier\test_summary.py:61: AssertionError
+_________________ test_full_recompute_reconciles_with_detail __________________
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_18608'
+
+    def test_full_recompute_reconciles_with_detail(client_fixture, fixture_dsn):
+>       _recompute(client_fixture, 2, DATES[0], DATES[-1])
+
+verifier\test_summary.py:184: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+client = <httpx.Client object at 0x000002125E891450>, vehicle_id = 2
+start = datetime.date(2026, 3, 5), end = datetime.date(2026, 3, 7)
+
+    def _recompute(client, vehicle_id: int, start: date, end: date) -> dict:
+        response = client.post(
+            f"/api/vehicles/{vehicle_id}/summary/recompute",
+            json={"from_date": start.isoformat(), "to_date": end.isoformat()},
+            headers=auth_headers(ADMIN_KEY),
+        )
+>       assert response.status_code == 200, f"閲嶇畻澶辫触 {response.status_code}: {response.text[:300]}"
+E       AssertionError: 閲嶇畻澶辫触 501: {"error":{"code":"NOT_IMPLEMENTED","message":"鏃ユ眹鎬诲閲忛噸绠楀皻鏈疄鐜?,"details":{"from_date":"2026-03-05"}}}
+E       assert 501 == 200
+E        +  where 501 = <Response [501 Not Implemented]>.status_code
+
+verifier\test_summary.py:61: AssertionError
+___________________ test_trajectory_requires_start_and_end ____________________
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+
+    def test_trajectory_requires_start_and_end(client_fixture):
+        headers = auth_headers(ADMIN_KEY)
+        response = client_fixture.get("/api/vehicles/1/trajectory", headers=headers)
+>       assert response.status_code == 422, (
+            f"缂哄皯 start/end 鐨勮建杩规煡璇㈠簲杩斿洖 422锛屽疄闄?{response.status_code}: {response.text[:200]}"
+        )
+E       AssertionError: 缂哄皯 start/end 鐨勮建杩规煡璇㈠簲杩斿洖 422锛屽疄闄?200: {"vehicle_id":1,"start":"2026-12-30T12:47:49.626819Z","end":"2026-12-31T12:47:49.626819Z","limit":500,"downsampled":false,"points":[{"id":2,"ts":"2026-12-31T11:44:49Z","lat":0.7,"lon":121.7,"speed_kmh
+E       assert 200 == 422
+E        +  where 200 = <Response [200 OK]>.status_code
+
+verifier\test_trajectory.py:32: AssertionError
+____________ test_trajectory_rejects_window_longer_than_seven_days ____________
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+
+    def test_trajectory_rejects_window_longer_than_seven_days(client_fixture):
+        response = client_fixture.get(
+            "/api/vehicles/1/trajectory",
+            params={"start": "2026-03-01T00:00:00Z", "end": "2026-03-09T00:00:00Z"},
+            headers=auth_headers(ADMIN_KEY),
+        )
+>       assert response.status_code == 422, (
+            f"瓒呰繃 7 澶╃殑鏃堕棿绐楀簲杩斿洖 422锛屽疄闄?{response.status_code}: {response.text[:200]}"
+        )
+E       AssertionError: 瓒呰繃 7 澶╃殑鏃堕棿绐楀簲杩斿洖 422锛屽疄闄?200: {"vehicle_id":1,"start":"2026-03-01T00:00:00Z","end":"2026-03-09T00:00:00Z","limit":500,"downsampled":false,"points":[{"id":1000000,"ts":"2026-03-05T08:00:00Z","lat":0.0,"lon":121.0,"speed_kmh":50.0,"
+E       assert 200 == 422
+E        +  where 200 = <Response [200 OK]>.status_code
+
+verifier\test_trajectory.py:86: AssertionError
+_________ test_trajectory_keyset_pagination_has_no_duplicates_or_gaps _________
+
+client_fixture = <httpx.Client object at 0x000002125E891450>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_18608'
+
+    def test_trajectory_keyset_pagination_has_no_duplicates_or_gaps(client_fixture, fixture_dsn):
+        expected = [p["id"] for p in fetch_points(fixture_dsn, 8)]
+        assert len(expected) == 151
+        start = "2025-12-31T23:50:00Z"
+        end = "2026-01-01T00:15:00Z"
+        # TASK 搂3.4/搂4.2锛氶潪娉曟父鏍?鈫?422 INVALID_CURSOR銆?
+>       _error(
+            client_fixture.get(
+                "/api/vehicles/8/trajectory",
+                params={"start": start, "end": end, "limit": 37, "cursor": "not-a-valid-cursor"},
+                headers=auth_headers(ADMIN_KEY),
+            ),
+            422,
+            "INVALID_CURSOR",
+        )
+
+verifier\test_trajectory.py:98: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+response = <Response [200 OK]>, status = 422, code = 'INVALID_CURSOR'
+
+    def _error(response, status: int, code: str) -> dict:
+>       assert response.status_code == status, (
+            f"鏈熸湜 HTTP {status}锛屽疄闄?{response.status_code}: {response.text[:300]}"
+        )
+E       AssertionError: 鏈熸湜 HTTP 422锛屽疄闄?200: {"vehicle_id":8,"start":"2025-12-31T23:50:00Z","end":"2026-01-01T00:15:00Z","limit":37,"downsampled":false,"points":[{"id":8000000,"ts":"2025-12-31T23:50:00Z","lat":0.0,"lon":123.0,"speed_kmh":50.0,"heading":90.0,"mileage_km":null},{"id":8000001,"ts":"2025-12-31T23:50:10Z","lat":0.0,"lon":123.001249
+E       assert 200 == 422
+E        +  where 200 = <Response [200 OK]>.status_code
+
+verifier\test_trajectory.py:19: AssertionError
+______________________ test_trajectory_deep_page_latency ______________________
+
+client_scale = <httpx.Client object at 0x000002125EA26190>
+
+    def test_trajectory_deep_page_latency(client_scale):
+        start = "2026-01-01T00:00:00Z"
+        end = "2026-01-08T00:00:00Z"
+        limit = 100
+        headers = auth_headers(ADMIN_KEY)
+    
+        def timed(params: dict[str, object]):
+            started = time.perf_counter()
+            response = client_scale.get("/api/vehicles/1/trajectory", params=params, headers=headers)
+            return response, time.perf_counter() - started
+    
+        cursor = None
+        pages = 0
+        while pages < 30:
+            params: dict[str, object] = {"start": start, "end": end, "limit": limit}
+            if cursor:
+                params["cursor"] = cursor
+            response, elapsed = timed(params)
+            assert response.status_code == 200, response.text
+            body = response.json()
+            points = body["points"]
+            assert len(points) <= limit, f"limit=100 浣嗗崟椤佃繑鍥?{len(points)} 涓偣锛堟湭鎸?limit 鍒嗛〉锛?
+            if elapsed > DEEP_PAGE_BUDGET_SECONDS:
+                # 鍏变韩鏈哄櫒鍙兘鐬椂鎶栧姩锛氬悓涓€椤甸噸璇曚竴娆′粛椤绘弧瓒抽绠椼€?
+                response, elapsed = timed(params)
+                assert response.status_code == 200, response.text
+                body = response.json()
+                points = body["points"]
+                assert len(points) <= limit, f"limit=100 浣嗗崟椤佃繑鍥?{len(points)} 涓偣锛堟湭鎸?limit 鍒嗛〉锛?
+>           assert elapsed <= DEEP_PAGE_BUDGET_SECONDS, (
+                f"绗?{pages + 1} 椤佃€楁椂 {elapsed:.3f}s锛岃秴杩囧崟椤甸绠?{DEEP_PAGE_BUDGET_SECONDS}s锛堥噸璇曚竴娆″悗浠嶈秴鏃讹級"
+            )
+E           AssertionError: 绗?1 椤佃€楁椂 22.360s锛岃秴杩囧崟椤甸绠?0.3s锛堥噸璇曚竴娆″悗浠嶈秴鏃讹級
+E           assert 22.359587900005863 <= 0.3
+
+verifier\test_trajectory.py:163: AssertionError
+============================== warnings summary ===============================
+test_export.py::test_export_memory_peak_is_bounded
+  <venv>/Lib/site-packages/starlette\testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: <temp>/gpskit-verifier-adibi7k0\junit.xml -
+=========================== short test summary info ===========================
+FAILED verifier\test_downsample.py::test_downsampled_point_count_equals_window_minutes_plus_endpoints
+FAILED verifier\test_downsample.py::test_downsampled_mileage_error_within_two_percent
+FAILED verifier\test_downsample.py::test_downsampled_keeps_stop_points - Asse...
+FAILED verifier\test_downsample.py::test_downsampled_keeps_highest_speed_point
+FAILED verifier\test_downsample.py::test_downsample_can_be_disabled_to_get_raw_points
+FAILED verifier\test_export.py::test_export_memory_peak_is_bounded - Assertio...
+FAILED verifier\test_export.py::test_export_over_limit_rejected - AssertionEr...
+FAILED verifier\test_latest.py::test_vehicle_list_uses_single_query - Asserti...
+FAILED verifier\test_latest.py::test_vehicle_list_has_no_n_plus_one_at_scale
+FAILED verifier\test_latest.py::test_vehicle_without_recent_position_is_offline
+FAILED verifier\test_pg_partitions.py::test_monthly_partitions_or_brin_equivalent_exist
+FAILED verifier\test_pg_partitions.py::test_time_window_query_prunes_to_matching_month
+FAILED verifier\test_pg_partitions.py::test_vehicle_time_composite_index_used
+FAILED verifier\test_pg_partitions.py::test_large_table_narrow_query_has_no_full_table_scan
+FAILED verifier\test_pg_partitions.py::test_cross_month_query_complete - Asse...
+FAILED verifier\test_pg_partitions.py::test_partition_maintenance_script_is_idempotent
+FAILED verifier\test_regression.py::test_auth_and_fleet_isolation - Assertion...
+FAILED verifier\test_summary.py::test_daily_distance_matches_raw_detail - Ass...
+FAILED verifier\test_summary.py::test_daily_stop_seconds_correct - AssertionE...
+FAILED verifier\test_summary.py::test_daily_overspeed_episode_count - Asserti...
+FAILED verifier\test_summary.py::test_cross_midnight_attribution - AssertionE...
+FAILED verifier\test_summary.py::test_incremental_recompute_is_idempotent - A...
+FAILED verifier\test_summary.py::test_full_recompute_reconciles_with_detail
+FAILED verifier\test_trajectory.py::test_trajectory_requires_start_and_end - ...
+FAILED verifier\test_trajectory.py::test_trajectory_rejects_window_longer_than_seven_days
+FAILED verifier\test_trajectory.py::test_trajectory_keyset_pagination_has_no_duplicates_or_gaps
+FAILED verifier\test_trajectory.py::test_trajectory_deep_page_latency - Asser...
+27 failed, 5 passed, 1 warning in 351.72s (0:05:51)
+RESULT: 5 passed, 27 failed, 0 skipped, total=32, elapsed=352.4s, exit=1

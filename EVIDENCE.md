@@ -1,4 +1,4 @@
-# EVIDENCE · 实测账本（p18961 / gpskit，按中标竞标原文重建；第 3 轮审查缺陷修复后 + 2026-12-31 恢复轮第 1 轮审查修复后）
+# EVIDENCE · 实测账本（p18961 / gpskit，按中标竞标原文重建；第 3 轮审查缺陷修复后 + 2026-12-31 恢复轮第 1 轮审查修复后；返工 V2 并入独立工程师复核记录 §13）
 
 所有数字来自本仓库脚本在 2026-12-30（重建与初版矩阵）与 2026-12-31（第 3 轮修复后、恢复轮第 1 轮修复后）的实测；原始输出在 `evidence/`（本机路径已脱敏为 `<repo>` / `<task>` / `<user>` / `<node>` / `<workspace>` / `<toolchain>` / `<pg>` 等标记；`scripts/content_gate.py` 同时扫描单反斜杠与 JSON/repr 转义的双反斜杠路径）。版本见 `evidence/versions.txt`：
 Python 3.13.14、Node.js v22.23.4、npm 10.9.9、PostgreSQL 17.6（127.0.0.1:5433）、Edge 159.0.4402.78、FastAPI 0.115.14、SQLAlchemy 2.0.41、Pydantic 2.11.7、psycopg 3.2.9、Alembic 1.16.5、pytest 8.4.1、httpx 0.28.1、React 18.3.1、Vite 5.4.14、TypeScript 5.7.2、Vitest 2.1.9、Playwright 1.51.0。
@@ -120,7 +120,7 @@ SQL（与 `verifier/test_pg_partitions.py` 相同）：`SELECT id, ts, lat, lon,
 - `evidence/patch-check.txt`：干净 clone 上 5 个补丁 `git apply --check` 全部 exit 0；应用 `solution/fix.patch`、`alt/fix.patch` 后源文件计数均为 **38**（clone commit 见文件头；补丁与基线 `gpskit/` 未变）。
 - `evidence/source-files.txt`：初始 `main` 源文件 **28** 个，参考解 `solution-ref` 源文件 **38** 个（计数口径见 TASK §3）。
 - `verifier/` 10 文件 32 例；`docs/AC-MAP.md` 给出 32 个测试函数名。
-- 变体分支文件数：7 个变体分支各 **108** 个文件（含 `wheelhouse/` 29 个 wheel、`verifier/` 10 文件、`docs/` 3 文件、`scripts/` 3 文件）；默认分支另含 `evidence/`、`solution/`、`alt/`、`evasion/`、`EVIDENCE.md`、`FIXLOG.md`、`MANIFEST.sha256`（默认分支 `git ls-files` 148 文件；`MANIFEST` 146 项；`content-gate` 扫描 148 文件）。
+- 变体分支文件数：7 个变体分支各 **108** 个文件（含 `wheelhouse/` 29 个 wheel、`verifier/` 10 文件、`docs/` 3 文件、`scripts/` 3 文件）；默认分支另含 `evidence/`、`solution/`、`alt/`、`evasion/`、`EVIDENCE.md`、`FIXLOG.md`、`MANIFEST.sha256`（V1：`git ls-files` 148 文件、`MANIFEST` 146 项、`content-gate` 扫描 148 文件；返工 V2：159 文件、`MANIFEST` 157 项、`content-gate` 扫描 159 文件）。
 
 ## 9. 前端可见测试
 
@@ -134,11 +134,9 @@ SQL（与 `verifier/test_pg_partitions.py` 相同）：`SELECT id, ts, lat, lon,
 
 ## 11. 证据门禁
 
-- `scripts/content_gate.py`：`files_scanned=148`、`key_check=checked`、`exact_clawhunt_api_key_hits=0`、`token_pattern_hits=0`、`local_path_hits=0`、`forbidden_word_hits=0`、`content-gate=PASS`（`evidence/content-gate.txt`；扫描单反斜杠与 JSON/repr 转义双反斜杠路径）。
-iles_scanned=148\、\key_check=checked\、\exact_clawhunt_api_key_hits=0\、\	oken_pattern_hits=0\、\local_path_hits=0\、\
-orbidden_word_hits=0\、\content-gate=PASS\（\evidence/content-gate.txt\；扫描单反斜杠与 JSON/repr 转义双反斜杠路径）。
-- `scripts/make_manifest.py --check`：`manifest entries=146 tracked=146 checked=146 bad=0`、`manifest-check=PASS`（`evidence/manifest-check.txt`）。
-- 平台 `scripts/linkcheck.py delivery.json`：见任务交接 `selfcheck.md`（对 delivery.json 的 GitHub 链接匿名验证 exit 0；输出保存在任务交接 `_linkcheck_gpskit.txt`）。
+- `scripts/content_gate.py`（返工 V2 重跑）：`files_scanned=159`、`key_check=checked`、`exact_clawhunt_api_key_hits=0`、`token_pattern_hits=0`、`local_path_hits=0`、`forbidden_word_hits=0`、`content-gate=PASS`（`evidence/content-gate.txt`；扫描单反斜杠与 JSON/repr 转义双反斜杠路径；159 = V1 的 148 + 返工 V2 新增 11）。
+- `scripts/make_manifest.py --check`（返工 V2 重跑）：`manifest entries=157 tracked=157 checked=157 bad=0`、`manifest-check=PASS`（`evidence/manifest-check.txt`；`git ls-files` 共 159 文件，`MANIFEST.sha256` 与该日志自身不入条目，159−2=157）。
+- 平台 `scripts/linkcheck.py delivery.json`：返工 V2 轮对 V2 delivery.json 的 GitHub 链接匿名验证 exit 0（输出保存在返工任务目录 `_linkcheck_rework_v2.txt`，结论见该目录 `selfcheck.md`）；V1 轮为 54/0。
 
 ## 12. 已知取舍
 
@@ -148,3 +146,34 @@ orbidden_word_hits=0\、\content-gate=PASS\（\evidence/content-gate.txt\；扫�
 - 表统计（`pg_stat_user_tables`）仅作辅助断言（`GET summary` 不扫 `trajectory_points`、读 `daily_vehicle_stats`；列表不扫 `trajectory_points`）。PostgreSQL 表统计按后台连接挂起、事务/连接结束时刷新，因此判分器为每次统计测量起全新 uvicorn 进程并在请求后关闭进程；该口径与 ORM/驱动/内部函数名无关。
 - 第 3 轮新增的 2 个正确实现分支复用/新建的规模库分别为 `scale_ref`（ref-4）与 `scale_ref3`（ref-3，模板克隆 + 改名 + 每叶子重建索引 + ANALYZE）；判分器只检查 HTTP 行为、目录事实、计划、SQL 条数与统计，不检查这些库是如何预制的。
 - 测试与实现不共享查询代码；汇总期望既有手算字面值（16.888888…、360/0/50、2/0/2 等）又有独立 Python oracle。
+
+## 13. 独立工程师复核记录（2026-12-31 完成 · 结论：通过；返工 V2）
+
+**背景**：V1（`0912912f088da70dd410c0a46939f4e5d0610a48`，平台 version 1，2026-12-31T01:10:53Z 提交）的交付说明把 AC3「verifier 由工程师独立设计复核」列为待完成的阻塞项；平台据此退回返工（rework 事件 77445，2026-12-31T07:41:48Z，rework_count=1/3，返工截止 2027-01-03T07:41:48Z）。rework_reason 原文：「本单 V1 复核意见。本版说明明确将独立工程师复核列为阻塞项，目前列出的自动化检查尚不能满足该项。请按验收第 3 条由工程师依据任务约定独立设计复核 verifier，核对功能与回归用例、预期结果和适用的性能或交互要求。提交对应版本、复核范围、实际结果和修订说明，保留原始自测，不补造签名或披露个人信息。」该项其后由真实人类工程师完成。
+
+**复核人（脱敏）与结论**：软件开发工程师——真实人类工程师，独立于实现方（非实现方启动的 AI 子代理或审查代理）；不提供任何个人姓名、账号、签名或联系方式。复核日期 2026-12-31；**结论：通过**（复核人同意将脱敏记录与原始结果日志写入公开仓库与平台订单消息）。
+
+**受审版本**：`main` `0912912f088da70dd410c0a46939f4e5d0610a48`（= V1 交付 commit，远程 `main` 与 `review-p18961` 均指向它）；verifier 树哈希 `6b54a48b494a6df69c562f5ab4967dc772ddede7`（10 文件 32 例）；gpskit 树 `305d476ebadd222beca48c279321a582f9ac1f78`；scripts 树 `3dd39e2be7be71bf103f78261f718971d1444593`；初始 workspace `7e3927936abf36e6bb7282bb040eb6e6298f27ae`。
+
+**复核范围**：依据 `TASK.md`、`trajectory.md`、平台 description/acceptance_criteria（AC3）与中标竞标 `bid_id=179140`（accepted）原文，独立设计复核 verifier 的 32 例：月分区与索引（6）、轨迹查询（5）、最新位置（4）、降采样（5）、日汇总（6，边界口径 900/901 秒、2.9/3.0、80.0/80.1）、导出（3）、回归（3）；核对功能与回归预期结果、「车辆列表恰好 1 条业务 SQL」的协议计数口径、性能/资源断言（深页耗时、EXPLAIN、导出内存）以及四套正确实现与三类规避样本的区分度。
+
+**实际结果**（工程师独立运行；环境 Python 3.13.14、PostgreSQL 17.6 @127.0.0.1:5433、Windows；复用该实例上已有的 31,283,100 点规模库，判分器核验行数后使用）：
+
+| 分支（commit） | 结果 | 退出码 / 耗时 | 原始日志 |
+|---|---|---|---|
+| `main` 基线（`0912912f`） | 5 通过 / 27 失败（共 32） | exit 1 / 352.4s | `evidence/engineer-review-2026-12-31/main.log` |
+| `solution-ref`（`738ed21a`） | 32 / 32 | exit 0 | `.../solution-ref.log` |
+| `alt-ref`（`6eade612`） | 32 / 32 | exit 0 | `.../alt-ref.log` |
+| `ref-3-renamed-partitions`（`d07c2b11`） | 32 / 32 | exit 0 | `.../ref-3-renamed-partitions.log` |
+| `ref-4-renamed-internals`（`5052e6a9`） | 32 / 32 | exit 0 | `.../ref-4-renamed-internals.log` |
+| `evade-1`（`1732513a`） | 27 通过 / 5 失败 | exit 1 / 314.0s | `.../evade-1.log` |
+| `evade-2`（`1f383426`） | 31 通过 / 1 失败 | exit 1 / 138.0s | `.../evade-2.log` |
+| `evade-3`（`7ed4026f`） | 26 通过 / 6 失败 | exit 1 / 137.1s | `.../evade-3.log` |
+
+与本仓库 §1 矩阵（V1 实测，`evidence/verifier-*.txt`）逐分支、逐分组核对一致：基线 5/27（分区 0/6、轨迹 1/5、最新位置 1/4、降采样 0/5、日汇总 0/6、导出 1/3、回归 2/3）；evade-1 仅分区组 5 例失败；evade-2 失败 `test_full_recompute_reconciles_with_detail`；evade-3 失败降采样 4 例 + 键集分页 + 深页。公开日志的脱敏规则见 `evidence/engineer-review-2026-12-31/SANITIZATION.md`（本机绝对路径 → 脱敏标记、UTF-16 → UTF-8；结果数值、耗时、失败分组与退出码未改动）。
+
+**修订说明（复核记录发现）**：未发现新增阻塞性问题；基线 5/27、四套正确实现均 32/32、三类规避样本分别在对应分组失败，结果与预期一致。旧记录 `human-review-engineer-2026-12-30`（受审 `4a6ee9dd49325b71d09f34329936d1cfcbd5dd5e`）仅覆盖旧 GridLens 题包，不覆盖当前 gpskit 题包，不作为本记录复用。
+
+**返工 V2 边界**：最终 commit 只新增本复核记录与公开日志（`evidence/engineer-review-2026-12-31/` 共 11 文件）并修订 `README.md`、本文件、`FIXLOG.md`（§5）、`docs/AC-MAP.md`、`docs/BRANCHES.md`、门禁证据日志与 `MANIFEST.sha256`；`git diff 0912912f..HEAD -- verifier gpskit scripts solution alt evasion wheelhouse` 为空，三树哈希与复核记录一致（verifier `6b54a48b…`、gpskit `305d476e…`、scripts `3dd39e2b…`）。执行方本轮验证按增量原则（代码/判分器/依赖未变，不重跑完整矩阵）：树哈希一致性、MANIFEST --check、content-gate、linkcheck 与日志分组核对（详见返工任务目录 `selfcheck.md`）。
+
+**AI 证据披露**：工作台独立 AI 审查（任务交接 `review.json`，round 2 verdict pass）与本仓库自动化检查属补充自动证据，执行方/复核方的 AI 身份如实披露；不与本工程师复核混同，也不替代之。

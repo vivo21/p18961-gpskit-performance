@@ -1,0 +1,56 @@
+..........................F.....                                         [100%]
+================================== FAILURES ===================================
+_________________ test_full_recompute_reconciles_with_detail __________________
+
+client_fixture = <httpx.Client object at 0x000001C536F31450>
+fixture_dsn = 'postgresql+psycopg://postgres@127.0.0.1:5433/gpskit_p18961_fix_23952'
+
+    def test_full_recompute_reconciles_with_detail(client_fixture, fixture_dsn):
+        _recompute(client_fixture, 2, DATES[0], DATES[-1])
+        rows = db_daily_rows(fixture_dsn, 2, DATES[0], DATES[-1])
+        oracle = expected_daily_stats(fixture_dsn, 2, DATES)
+        assert set(rows) == set(DATES), f"daily_vehicle_stats 搴旇鐩?{DATES}锛屽疄闄?{sorted(rows)}"
+        for day in DATES:
+            actual, expected = rows[day], oracle[day]
+            assert abs(actual["distance_km"] - expected["distance_km"]) <= 1e-6, (
+                f"{day} 姹囨€昏〃閲岀▼ {actual['distance_km']} 涓庢槑缁嗗璐?{expected['distance_km']} 涓嶄竴鑷?
+            )
+            assert actual["stop_seconds"] == expected["stop_seconds"], (
+                f"{day} 姹囨€昏〃鍋滅暀 {actual['stop_seconds']} 涓庢槑缁?{expected['stop_seconds']} 涓嶄竴鑷?
+            )
+            assert actual["overspeed_count"] == expected["overspeed_count"], (
+                f"{day} 姹囨€昏〃瓒呴€熸鏁?{actual['overspeed_count']} 涓庢槑缁?{expected['overspeed_count']} 涓嶄竴鑷?
+            )
+            assert actual["point_count"] == expected["point_count"], (
+                f"{day} 姹囨€昏〃鐐规暟 {actual['point_count']} 涓庢槑缁?{expected['point_count']} 涓嶄竴鑷?
+            )
+            assert actual["max_speed_kmh"] == expected["max_speed_kmh"]
+    
+        with ScanMeasure(fixture_dsn) as scans:
+            with isolated_client(fixture_dsn) as client:
+                response = client.get(
+                    "/api/vehicles/2/summary",
+                    params={"from_date": "2026-03-05", "to_date": "2026-03-07"},
+                    headers=auth_headers(ADMIN_KEY),
+                )
+        assert response.status_code == 200, response.text
+        trajectory_scans = scans.total(trajectory_relations(fixture_dsn))
+>       assert trajectory_scans == 0, (
+            "鏃ユ眹鎬绘煡璇㈠簲璇诲彇鎸佷箙鍖栫殑 daily_vehicle_stats锛屼笉寰楀湪璇锋眰鏃跺疄鏃舵壂鎻?trajectory_points"
+            f"锛堝疄闄呰建杩硅〃鎵弿 {trajectory_scans} 娆★級"
+        )
+E       AssertionError: 鏃ユ眹鎬绘煡璇㈠簲璇诲彇鎸佷箙鍖栫殑 daily_vehicle_stats锛屼笉寰楀湪璇锋眰鏃跺疄鏃舵壂鎻?trajectory_points锛堝疄闄呰建杩硅〃鎵弿 1 娆★級
+E       assert 1 == 0
+
+verifier\test_summary.py:213: AssertionError
+============================== warnings summary ===============================
+test_export.py::test_export_memory_peak_is_bounded
+  <venv>/Lib/site-packages/starlette\testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: <temp>/gpskit-verifier-lhjas__7\junit.xml -
+=========================== short test summary info ===========================
+FAILED verifier\test_summary.py::test_full_recompute_reconciles_with_detail
+1 failed, 31 passed, 1 warning in 137.21s (0:02:17)
+RESULT: 31 passed, 1 failed, 0 skipped, total=32, elapsed=138.0s, exit=1
